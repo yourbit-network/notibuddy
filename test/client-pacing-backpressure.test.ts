@@ -19,6 +19,7 @@ import {
   parseLoadScaleHeader,
   parseRetryAfterMs,
 } from '../src/client-http.js';
+import { waitForDecision } from '../src/approval.js';
 import { companionGrantInput, type CompanionGrant } from '../src/companion-grant.js';
 import {
   deriveDeviceId,
@@ -204,9 +205,11 @@ test('429 is non-definitive, preserves Retry-After and E2EE reply keys, and retr
   assert.equal(new DispatchRejectedError(402, 'DAILY_LIMIT_EXCEEDED', 'DAILY_LIMIT_EXCEEDED').definitive, true);
 
   const f = await makeFixture(1);
+  const f2 = await makeFixture(1);
   const originalFetch = globalThis.fetch;
   try {
-    // Case 1: Persistent 429 with Retry-After exceeding call deadline -> preserves E2EE reply:<id> key!
+    // Case 1: Persistent 429 with Retry-After exceeding call deadline -> preserves E2EE reply:<id> key
+    // and blocks immediate retries across instances via persisted cooldown!
     let posts = 0;
     const postedIds: string[] = [];
     globalThis.fetch = async (_url, init) => {
@@ -234,9 +237,28 @@ test('429 is non-definitive, preserves Retry-After and E2EE reply keys, and retr
     const pending = await client.ask({ title: 'Keep key on 429', waitSeconds: 0 });
     assert.equal(pending.status, 'pending');
     assert.equal(pending.errorCode, 'RETRY_REQUIRED');
+    assert.ok((pending.retryAfterSeconds ?? 0) >= 55, 'Expected retryAfterSeconds >= 55');
     assert.equal(posts, 1);
     assert.ok(f.store.read('reply:' + pending.requestId), '429 must NEVER delete saved reply:<id> E2EE key');
     assert.equal(client.loadScale, 4, 'X-NotiBuddy-Load-Scale must be captured on 429 responses too');
+
+    // Immediate resume from a brand-new client sharing PendingStore must short-circuit with 0 network calls!
+    const siblingClient = new NotiBuddyClient(
+      f.config,
+      f.sender.privateKey,
+      f.store,
+      undefined,
+      undefined,
+      { enabled: false },
+      undefined,
+      { activityUpdateDebounceMs: 0, dispatchPaceMs: 0 },
+    );
+    assert.equal(siblingClient.loadScale, 4, 'Persisted loadScale must carry across client instances');
+    const blockedResume = await siblingClient.ask({ resumeId: pending.requestId, waitSeconds: 0 });
+    assert.equal(blockedResume.status, 'pending');
+    assert.equal(blockedResume.errorCode, 'RETRY_REQUIRED');
+    assert.ok((blockedResume.retryAfterSeconds ?? 0) >= 55);
+    assert.equal(posts, 1, 'Persisted 429 cooldown must prevent immediate retry fetches');
 
     // Case 2: Transient 429 with Retry-After inside deadline -> honors Retry-After and retries exact envelope!
     let attempts = 0;
@@ -258,18 +280,30 @@ test('429 is non-definitive, preserves Retry-After and E2EE reply keys, and retr
       }
       return new Response(null, { status: 204, headers: { 'X-NotiBuddy-Load-Scale': '6' } });
     };
-    const delivered = await client.notify({ title: 'Retries after 429' });
+    const client2 = new NotiBuddyClient(
+      f2.config,
+      f2.sender.privateKey,
+      f2.store,
+      undefined,
+      undefined,
+      { enabled: false },
+      undefined,
+      { activityUpdateDebounceMs: 0, dispatchPaceMs: 0 },
+    );
+    const delivered = await client2.notify({ title: 'Retries after 429' });
     assert.equal(delivered.status, 'delivered');
     assert.equal(attempts, 2);
     assert.deepEqual(seenEnvelopes[0], seenEnvelopes[1]);
     assert.ok(attemptTimes[1] - attemptTimes[0] >= 45, 'Must honor Retry-After before retrying');
 
     // Verify 204 response also captures X-NotiBuddy-Load-Scale!
-    await client.ask({ resumeId: pending.requestId, waitSeconds: 0 });
-    assert.equal(client.loadScale, 6, 'X-NotiBuddy-Load-Scale must be captured on 204 responses');
+    const created2 = await client2.ask({ title: 'Load scale on 204', waitSeconds: 0 });
+    assert.equal(created2.status, 'pending');
+    assert.equal(client2.loadScale, 6, 'X-NotiBuddy-Load-Scale must be captured on 204 responses');
   } finally {
     globalThis.fetch = originalFetch;
     fs.rmSync(f.root, { recursive: true, force: true });
+    fs.rmSync(f2.root, { recursive: true, force: true });
   }
 });
 
@@ -689,4 +723,90 @@ test('trailing debounce timer auto-flushes coalesced activity updates and loadSc
     globalThis.fetch = originalFetch;
     fs.rmSync(f.root, { recursive: true, force: true });
   }
+});
+
+test('pollActivity breaks on 429 without hammering second snapshot, and waitForDecision honors retryAfterSeconds', async () => {
+  const f = await makeFixture(1);
+  const originalFetch = globalThis.fetch;
+  try {
+    let replyGets = 0;
+    let return429OnReply = false;
+    globalThis.fetch = async (url, init) => {
+      const u = new URL(String(url));
+      if (init?.method === 'POST') {
+        const envelope = JSON.parse(String(init.body)) as RequestEnvelope;
+        return Response.json({ requestId: envelope.requestId, seq: 1 }, { status: 202 });
+      }
+      if (u.pathname.startsWith('/v1/replies/')) {
+        replyGets++;
+        if (return429OnReply) {
+          return new Response(JSON.stringify({ code: 'RATE_LIMITED' }), {
+            status: 429,
+            headers: { 'Content-Type': 'application/json', 'Retry-After': '60' },
+          });
+        }
+        return new Response(null, { status: 204 });
+      }
+      return new Response(null, { status: 204 });
+    };
+
+    const client = new NotiBuddyClient(
+      f.config,
+      f.sender.privateKey,
+      f.store,
+      undefined,
+      undefined,
+      { enabled: false },
+      undefined,
+      { activityUpdateDebounceMs: 0, dispatchPaceMs: 0 },
+    );
+    await client.activity({ activityId: 'rl-act', action: 'start', title: 'Job', step: 1, totalSteps: 3 });
+    await client.activity({ activityId: 'rl-act', action: 'update', step: 2 });
+
+    replyGets = 0;
+    return429OnReply = true;
+    const polled = await client.activity({ activityId: 'rl-act', action: 'poll' });
+    assert.equal(polled.status, 'active');
+    assert.equal(replyGets, 1, 'pollActivity must stop immediately on first 429 instead of polling second snapshot');
+    assert.ok(polled.warnings?.some((w) => w.includes('Rate limited')));
+
+    // Subsequent immediate poll during active 60s cooldown must make 0 HTTP calls
+    const polledAgain = await client.activity({ activityId: 'rl-act', action: 'poll' });
+    assert.equal(replyGets, 1, 'pollActivity during active 429 cooldown must not hit the relay');
+    assert.ok(polledAgain.warnings?.some((w) => w.includes('Rate limited')));
+  } finally {
+    globalThis.fetch = originalFetch;
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
+
+  // waitForDecision must sleep for retryAfterSeconds instead of hot-spinning at 1s/2s
+  const sleeps: number[] = [];
+  let fakeNow = 10_000;
+  let calls = 0;
+  const outcome = await waitForDecision(
+    {
+      ask: async () => {
+        calls++;
+        if (calls === 1) {
+          return { status: 'pending', requestId: 'req_rl', errorCode: 'RETRY_REQUIRED', retryAfterSeconds: 60 };
+        }
+        return {
+          status: 'resolved',
+          requestId: 'req_rl',
+          answer: { action: 'Approve', authenticated: false },
+        };
+      },
+    },
+    { title: 'Deploy?', options: ['Approve', 'Reject'], timeoutSeconds: 120 },
+    { approveAction: 'Approve', requiresAuth: false },
+    {
+      now: () => fakeNow,
+      sleep: async (ms) => {
+        sleeps.push(ms);
+        fakeNow += ms;
+      },
+    },
+  );
+  assert.equal(outcome.outcome, 'approved');
+  assert.deepEqual(sleeps, [60_000], 'waitForDecision must honor retryAfterSeconds=60 instead of 1s backoff');
 });

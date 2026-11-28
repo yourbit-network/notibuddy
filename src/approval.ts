@@ -148,9 +148,16 @@ export async function waitForDecision(
     }
 
     const elapsedMs = now() - callStarted;
-    const fastRetry = result.errorCode === 'RETRY_REQUIRED' || (waitSeconds > 2 && elapsedMs < 2_000);
+    const retryAfterMs =
+      typeof result.retryAfterSeconds === 'number' &&
+      Number.isFinite(result.retryAfterSeconds) &&
+      result.retryAfterSeconds > 0
+        ? Math.min(300_000, Math.round(result.retryAfterSeconds * 1000))
+        : 0;
+    const fastRetry =
+      retryAfterMs > 0 || result.errorCode === 'RETRY_REQUIRED' || (waitSeconds > 2 && elapsedMs < 2_000);
     if (fastRetry) {
-      const pauseMs = Math.min(backoffMs, remainingAfterMs);
+      const pauseMs = Math.min(Math.max(backoffMs, retryAfterMs), remainingAfterMs);
       backoffMs = Math.min(10_000, backoffMs * 2);
       if (pauseMs > 0) await sleep(pauseMs, options.signal);
     } else {

@@ -20,6 +20,7 @@ export const LOAD_SCALE_MIN = 1;
 export const LOAD_SCALE_MAX = 10;
 export const LOAD_SCALE_DECAY_MS = 5 * 60_000;
 export const MAX_RETRY_AFTER_MS = 300_000;
+export const DEFAULT_RATE_LIMIT_WAIT_MS = 5_000;
 
 /** Parses `X-NotiBuddy-Load-Scale` header and clamps strictly to `[1, 10]`; returns `undefined` for malformed values. */
 export function parseLoadScaleHeader(raw:string|null|undefined):number|undefined {
@@ -52,6 +53,23 @@ export class LoadScaleTracker {
     if(parsed>=active) {
       this.scale=parsed;
       this.updatedAt=parsed>LOAD_SCALE_MIN?now:0;
+    }
+    return this.scale;
+  }
+  snapshot(now=Date.now()):{scale:number;updatedAt:number} {
+    const scale=this.current(now);
+    return {scale,updatedAt:scale>LOAD_SCALE_MIN?this.updatedAt:0};
+  }
+  merge(scale:number,updatedAt:number,now=Date.now()):number {
+    if(!Number.isFinite(scale) || !Number.isFinite(updatedAt) || updatedAt<=0 || now-updatedAt>=this.decayMs) {
+      return this.current(now);
+    }
+    const clamped=Math.min(LOAD_SCALE_MAX,Math.max(LOAD_SCALE_MIN,scale));
+    if(clamped<=LOAD_SCALE_MIN)return this.current(now);
+    const active=this.current(now);
+    if(clamped>active || (clamped===active && updatedAt>this.updatedAt)) {
+      this.scale=clamped;
+      this.updatedAt=Math.min(updatedAt,now);
     }
     return this.scale;
   }
