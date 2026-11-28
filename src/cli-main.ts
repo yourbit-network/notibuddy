@@ -19,7 +19,7 @@ import { pairSender } from './pairing.js';
 import { parsePairingBundle } from './protocol.js';
 import { DEFAULT_REQUEST_TIMEOUT_SECONDS, MAX_REPLY_WAIT_SECONDS, MAX_REQUEST_TIMEOUT_SECONDS } from './request-timeout.js';
 import { createDestinationRouter, parseRoutingArgs, type RoutingOptions } from './routing.js';
-import { readSetupCode } from './setup-code.js';
+import { extractSetupCode, readSetupCode } from './setup-code.js';
 import { UpdateNotifier } from './update-notice.js';
 import { formatValidationError } from './validation-error.js';
 
@@ -122,7 +122,8 @@ next to <file> without mutating <file>. With --strict, suggested repairs exit no
     console.log(`Usage:
   nb pair --to <name> [--label <connection-name>] [--wait <seconds>]
 
-Paste the setup code when prompted, or pipe it: pbpaste | nb pair --to <name>
+Paste the setup code (or the full setup message copied from NotiBuddy) when prompted,
+or pipe it: pbpaste | nb pair --to <name>
 Pairing waits up to 45 seconds for a first-use code; --wait accepts 0–60 seconds.
 `);
     return;
@@ -461,12 +462,13 @@ async function run(raw: string[]): Promise<void> {
     if (!Number.isFinite(waitSeconds) || waitSeconds < 0 || waitSeconds > 60) {
       throw Error('Pairing wait must be between 0 and 60 seconds');
     }
-    let setupCode = args.positional[0];
-    if (setupCode === undefined) setupCode = await readSetupCode(process.stdin, process.stderr);
+    let setupInput = args.positional[0];
+    if (setupInput === undefined) setupInput = await readSetupCode(process.stdin, process.stderr);
     else
       console.error(
         `Warning: a setup code on the command line can be saved in shell history. Run \`nb pair --to ${routing.to}\` and paste it when asked instead.`,
       );
+    const setupCode = extractSetupCode(setupInput);
     const bundle = await parsePairingBundle(setupCode);
     const label = args.text('--label') ?? store.list().find((d) => d.name === routing.to)?.connectionLabel ?? senderLabel();
     const { record, signingKey } = await store.prepare(routing.to, bundle, label);

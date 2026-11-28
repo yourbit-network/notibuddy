@@ -52,14 +52,26 @@ test('actual CLI reports automatic, manual, pending and already-linked outcomes 
       process.on('exit', () => assert.equal(calls, process.env.PAIRING_FIXTURE_MODE === 'automatic' ? 2 : 1));
     `);
     const encoded = 'nbpair1.' + Buffer.from(JSON.stringify(bundle)).toString('base64url');
-    const run = (mode: string, viaStdin = false) => new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+    const instructionsBlock = [
+      'NotiBuddy setup',
+      '',
+      '1. Save this device as destination "phone". First copy this setup code:',
+      encoded,
+      '',
+      'On a Mac you can instead run this after copying the setup code:',
+      'pbpaste | npx -y notibuddy@0.4.4 pair --to phone',
+      '',
+      'Keep this message private.',
+    ].join('\n');
+    const run = (mode: string, stdinPayload?: string) => new Promise<{ code: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+      const viaStdin = stdinPayload !== undefined;
       const child = spawn(process.execPath, ['--import', import.meta.resolve('tsx'), '--import', pathToFileURL(fixture).href,
         fileURLToPath(new URL('../src/cli.ts', import.meta.url)), 'pair', ...(viaStdin ? [] : [encoded]), '--to', 'phone', '--label', 'CLI fixture',
         '--wait', mode === 'waiting' ? '0' : '3'], {
         env: { ...process.env, NOTIBUDDY_HOME: path.join(root, 'profile'), PAIRING_FIXTURE_MODE: mode, PAIRING_FIXTURE_EXPIRY: String(bundle.firstUse.invitation.expiresAt) },
         cwd: root, stdio: [viaStdin ? 'pipe' : 'ignore', 'pipe', 'pipe', 'ipc'], timeout: 15_000,
       });
-      if (viaStdin) child.stdin!.end(encoded + '\n');
+      if (viaStdin) child.stdin!.end(stdinPayload);
       let stdout = '', stderr = '';
       child.stdout!.on('data', chunk => {
         stdout += chunk;
@@ -86,10 +98,13 @@ test('actual CLI reports automatic, manual, pending and already-linked outcomes 
       if (mode === 'pending_approval') assert.match(result.stdout, /Phone approval required/);
       if (mode === 'waiting') { assert.match(result.stdout, /Connection is not confirmed yet/); assert.doesNotMatch(result.stdout, /Pairing confirmed/); }
       if (mode === 'registered') {
-        // The same bundle piped on stdin reaches the same outcome and never prints the argv-history warning.
-        const piped = await run('registered', true);
-        assert.equal(piped.code, 0, piped.stderr); assert.match(piped.stdout, /Pairing confirmed/);
-        assert.doesNotMatch(piped.stderr, /shell history/); assert(!piped.stderr.includes(encoded) && !piped.stdout.includes(encoded));
+        // Both a bare bundle and the full copied setup instructions block piped on stdin reach
+        // the same outcome and never print the argv-history warning or leak the setup code.
+        for (const payload of [encoded + '\n', instructionsBlock]) {
+          const piped = await run('registered', payload);
+          assert.equal(piped.code, 0, piped.stderr); assert.match(piped.stdout, /Pairing confirmed/);
+          assert.doesNotMatch(piped.stderr, /shell history/); assert(!piped.stderr.includes(encoded) && !piped.stdout.includes(encoded));
+        }
         assert.match(result.stderr, /shell history/);
       }
       const bytes = fs.readFileSync(path.join(root, 'profile/destinations/phone.json'));

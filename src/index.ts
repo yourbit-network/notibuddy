@@ -9,6 +9,7 @@ export * from './files.js';
 export * from './groups.js';
 export * from './recipient-store.js';
 export * from './pairing.js';
+export { MAX_SETUP_CODE_BYTES, SETUP_CODE_PROMPT, extractSetupCode, readSetupCode, type SetupCodeInput } from './setup-code.js';
 export * from './request-timeout.js';
 export * from './home.js';
 export * from './client-binding.js';
