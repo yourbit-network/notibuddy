@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ecdsaSign } from './crypto.js';
 import { normalizeRelay } from './relay-url.js';
-import { httpSigningInput, recoverRotatedCredentials, type CallOptions } from './client-http.js';
+import { httpSigningInput, recoverRotatedCredentials, RelayHTTPError, type CallOptions } from './client-http.js';
 import type { NotiBuddyConfig } from './types.js';
 
 export type SenderStreamEvent =
@@ -64,6 +64,8 @@ export class SenderStream {
     private signingKey: CryptoKey,
     private enabled = typeof (globalThis as any).WebSocket === 'function',
     private getLoadScale?: () => number,
+    private getRateLimitUntil?: () => number,
+    private onRateLimit?: (retryAfter?: string) => void,
   ) {}
 
   get isConnected(): boolean {
@@ -145,7 +147,8 @@ export class SenderStream {
   private async ensureConnected(deadline: number, signal?: AbortSignal): Promise<boolean> {
     if (!this.enabled || this.closedPermanently) return false;
     if (this.socket?.readyState === 1) return true;
-    if (Date.now() < this.cooldownUntil) return false;
+    const rateLimitUntil = this.getRateLimitUntil?.() ?? 0;
+    if (Date.now() < Math.max(this.cooldownUntil, rateLimitUntil)) return false;
     if (this.connecting) return this.connecting;
 
     this.connecting = this.openSocket(deadline, signal).finally(() => {
@@ -241,12 +244,17 @@ export class SenderStream {
 
     const ok = await tryDial();
     if (ok) return true;
-    if (!this.closedPermanently && !this.rotationAttempted && Date.now() < deadline) {
+    const rateLimitUntil = this.getRateLimitUntil?.() ?? 0;
+    if (!this.closedPermanently && !this.rotationAttempted && Date.now() < deadline && Date.now() >= rateLimitUntil) {
       this.rotationAttempted = true;
       try {
         const rotated = await recoverRotatedCredentials(this.config, { deadline, signal });
         if (rotated && (await tryDial())) return true;
-      } catch {}
+      } catch (error) {
+        if (error instanceof RelayHTTPError && error.status === 429) {
+          this.onRateLimit?.(error.retryAfter);
+        }
+      }
     }
     const rawScale = this.getLoadScale?.() ?? 1;
     const loadScale = Number.isFinite(rawScale) ? Math.min(10, Math.max(1, rawScale)) : 1;

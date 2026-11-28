@@ -7,6 +7,8 @@ import {
   RelayHTTPError,
   DeadlineError,
   LoadScaleTracker,
+  LOAD_SCALE_DECAY_MS,
+  DEFAULT_RATE_LIMIT_WAIT_MS,
   parseRetryAfterMs,
   type CallOptions,
 } from './client-http.js';
@@ -145,6 +147,7 @@ export type AskResult = {
   layout?:PublicScreenTemplateDescription;
   preview?:string;
   errorCode?:string;
+  retryAfterSeconds?:number;
   message?:string;
   templateId?:string;
   templateSlug?:string;
@@ -237,6 +240,7 @@ export class NotiBuddyClient {
   private senderStream:SenderStream;
   private keepStreamAlive:boolean;
   private loadScaleTracker=new LoadScaleTracker();
+  private retryNotBeforeMs=0;
   private readonly activityUpdateDebounceMs:number;
   private readonly dispatchPaceMs:number;
   private lastPacedDispatchAt=0;
@@ -268,10 +272,92 @@ export class NotiBuddyClient {
     const rawPace=pacingOptions?.dispatchPaceMs ?? DEFAULT_DISPATCH_PACE_MS;
     this.activityUpdateDebounceMs=Number.isFinite(rawDebounce) && rawDebounce>0 ? rawDebounce : 0;
     this.dispatchPaceMs=Number.isFinite(rawPace) && rawPace>0 ? rawPace : 0;
-    this.senderStream=new SenderStream(this.config,this.signingKey,stream?.enabled,()=>this.loadScale);
+    this.senderStream=new SenderStream(
+      this.config,
+      this.signingKey,
+      stream?.enabled,
+      ()=>this.loadScale,
+      ()=>this.activeRateLimitUntil(),
+      (retryAfter)=>this.recordBackpressure({isRateLimit:true,retryAfter}),
+    );
+    this.syncBackpressureFromStore();
   }
   get loadScale():number {
+    this.syncBackpressureFromStore();
     return this.loadScaleTracker.current();
+  }
+  private syncBackpressureFromStore(now=Date.now()):void {
+    try {
+      const saved=this.store.read<{retryNotBeforeMs?:number;loadScale?:number;loadScaleUpdatedAtMs?:number}>('backpressure');
+      if(!saved || typeof saved!=='object')return;
+      if(typeof saved.retryNotBeforeMs==='number' && Number.isFinite(saved.retryNotBeforeMs) && saved.retryNotBeforeMs>this.retryNotBeforeMs) {
+        this.retryNotBeforeMs=saved.retryNotBeforeMs;
+      }
+      if(typeof saved.loadScale==='number' && typeof saved.loadScaleUpdatedAtMs==='number') {
+        this.loadScaleTracker.merge(saved.loadScale,saved.loadScaleUpdatedAtMs,now);
+      }
+    } catch {
+      /* Shared backpressure cache is best-effort; never fail a request on unreadable hint files. */
+    }
+  }
+  private persistBackpressure(now=Date.now()):void {
+    const snap=this.loadScaleTracker.snapshot(now);
+    const hasRetry=this.retryNotBeforeMs>now;
+    const hasScale=snap.scale>1 && snap.updatedAt>0;
+    if(!hasRetry && !hasScale)return;
+    const retainUntil=Math.max(
+      hasRetry ? this.retryNotBeforeMs : 0,
+      hasScale ? snap.updatedAt+LOAD_SCALE_DECAY_MS : 0,
+      now+60_000,
+    );
+    try {
+      this.store.write('backpressure',{
+        retryNotBeforeMs:hasRetry?this.retryNotBeforeMs:0,
+        loadScale:snap.scale,
+        loadScaleUpdatedAtMs:snap.updatedAt,
+      },Math.ceil(retainUntil));
+    } catch {
+      /* Best-effort persistence across CLI/MCP processes. */
+    }
+  }
+  private recordBackpressure(updates:{isRateLimit?:boolean;retryAfter?:string;loadScale?:number},now=Date.now()):void {
+    this.syncBackpressureFromStore(now);
+    let changed=false;
+    if(updates.loadScale!==undefined) {
+      const before=this.loadScaleTracker.snapshot(now);
+      const after=this.loadScaleTracker.observe(updates.loadScale,now);
+      if(after>1 || after!==before.scale)changed=true;
+    }
+    if(updates.isRateLimit) {
+      const parsed=parseRetryAfterMs(updates.retryAfter,now);
+      const waitMs=parsed ?? DEFAULT_RATE_LIMIT_WAIT_MS;
+      if(waitMs>0) {
+        const candidate=now+waitMs;
+        if(candidate>this.retryNotBeforeMs) {
+          this.retryNotBeforeMs=candidate;
+          changed=true;
+        }
+      }
+    }
+    if(changed)this.persistBackpressure(now);
+  }
+  private activeRateLimitUntil(now=Date.now()):number {
+    this.syncBackpressureFromStore(now);
+    return this.retryNotBeforeMs>now ? this.retryNotBeforeMs : 0;
+  }
+  private remainingRateLimitMs(now=Date.now()):number {
+    const until=this.activeRateLimitUntil(now);
+    return until>now ? until-now : 0;
+  }
+  private async awaitRateLimitCooldown(deadline:number,signal?:AbortSignal):Promise<void> {
+    const waitMs=this.remainingRateLimitMs();
+    if(waitMs<=0)return;
+    const remaining=deadline-Date.now();
+    if(remaining<=0 || waitMs>=remaining) {
+      const secs=Math.max(1,Math.ceil(waitMs/1000));
+      throw new RelayHTTPError(429,'RATE_LIMITED',true,{code:'RATE_LIMITED'},String(secs));
+    }
+    await pollPause(waitMs,signal);
   }
   get effectiveActivityUpdateDebounceMs():number {
     if(this.activityUpdateDebounceMs<=0)return 0;
@@ -285,7 +371,7 @@ export class NotiBuddyClient {
     return {
       ...options,
       onLoadScale:(scale:number)=>{
-        this.loadScaleTracker.observe(scale);
+        this.recordBackpressure({loadScale:scale});
         options.onLoadScale?.(scale);
       },
     };
@@ -416,12 +502,17 @@ export class NotiBuddyClient {
     return result.status;
   }
   async postRequest(envelope:WireRequest,options:CallOptions={}):Promise<{requestId:string;seq:number}> {
+    const call=this.withLoadScale(options);
     try {
-      const {body}=await relayJSON(this.config,`/v${envelope.v}/requests`,{method:'POST',body:JSON.stringify(envelope)},this.withLoadScale(options));
+      await this.awaitRateLimitCooldown(call.deadline ?? Date.now()+15000,call.signal);
+      const {body}=await relayJSON(this.config,`/v${envelope.v}/requests`,{method:'POST',body:JSON.stringify(envelope)},call);
       if(body?.requestId!==envelope.requestId || !Number.isSafeInteger(body.seq) || body.seq<1)throw Error('Invalid dispatch acknowledgement');
       return body;
     }catch(error){
-      if(error instanceof RelayHTTPError)throw new DispatchRejectedError(error.status,error.code ?? 'Request rejected',error.code,false,error.retryAfter);
+      if(error instanceof RelayHTTPError) {
+        if(error.status===429)this.recordBackpressure({isRateLimit:true,retryAfter:error.retryAfter});
+        throw new DispatchRejectedError(error.status,error.code ?? 'Request rejected',error.code,false,error.retryAfter);
+      }
       throw error;
     }
   }
@@ -433,14 +524,19 @@ export class NotiBuddyClient {
     validateIdentifier(id,'requestId');
     if(!Number.isSafeInteger(afterSeq) || afterSeq<0)throw Error('Invalid reply cursor');
     const version=saved?.envelope?.v ?? 1;
+    const call=this.withLoadScale(options);
     try {
-      const {status,body}=await relayJSON(this.config,`/v${version}/replies/${encodeURIComponent(id)}?afterSeq=${afterSeq}`,{},this.withLoadScale(options),this.signingKey);
+      await this.awaitRateLimitCooldown(call.deadline ?? Date.now()+15000,call.signal);
+      const {status,body}=await relayJSON(this.config,`/v${version}/replies/${encodeURIComponent(id)}?afterSeq=${afterSeq}`,{},call,this.signingKey);
       if(status===204)return null;
       const envelope=version===2 ? body?.envelope : body,seq=body?.seq;
       if(!envelope || envelope.requestId!==id || envelope.v!==version || !Number.isSafeInteger(seq) || seq<1 || seq<=afterSeq)throw Error('Invalid reply binding or sequence');
       const {seq:ignored,...wire}=envelope;
       return {envelope:wire as WireResponse,seq:seq as number};
     }catch(error) {
+      if(error instanceof RelayHTTPError && error.status===429) {
+        this.recordBackpressure({isRateLimit:true,retryAfter:error.retryAfter});
+      }
       if(error instanceof RelayHTTPError && [404,410].includes(error.status))throw new TerminalRequestError(error.status===404?'not_found':'expired');
       throw error;
     }
@@ -461,13 +557,17 @@ export class NotiBuddyClient {
     const deadline=call.deadline ?? Date.now()+15000;
     for(let rateAttempt=0;;rateAttempt++) {
       try {
+        await this.awaitRateLimitCooldown(deadline,call.signal);
         return await relayJSON(this.config,'/v2/recipients?deviceId='+this.config.device.id,{},call,this.signingKey);
       } catch(error) {
-        if(error instanceof RelayHTTPError && error.status===429 && rateAttempt<MAX_RATE_LIMIT_RETRIES) {
-          const waitMs=this.rateLimitWaitMs(error.retryAfter,rateAttempt,deadline);
-          if(waitMs!==undefined) {
-            await pollPause(waitMs,call.signal);
-            continue;
+        if(error instanceof RelayHTTPError && error.status===429) {
+          this.recordBackpressure({isRateLimit:true,retryAfter:error.retryAfter});
+          if(rateAttempt<MAX_RATE_LIMIT_RETRIES) {
+            const waitMs=this.rateLimitWaitMs(error.retryAfter,rateAttempt,deadline);
+            if(waitMs!==undefined) {
+              await pollPause(waitMs,call.signal);
+              continue;
+            }
           }
         }
         throw error;
@@ -771,6 +871,11 @@ export class NotiBuddyClient {
         if(options.signal?.aborted)throw new ResumableRequestError(id);
         if(error instanceof TerminalRequestError){this.store.remove('reply:'+id);return withMeta({status:error.status,requestId:id});}
         if(error instanceof DispatchRejectedError && error.definitive){this.store.remove('reply:'+id);return withMeta({status:'error',requestId:id,errorCode:error.code ?? 'HTTP_'+error.status,message:error.code==='CLOCK_SKEW'?clockSkewMessage:error.code==='REQUEST_ID_CONFLICT'?requestIdConflictMessage:error.message});}
+        if((error instanceof RelayHTTPError || error instanceof DispatchRejectedError) && error.status===429) {
+          const waitMs=parseRetryAfterMs(error.retryAfter) ?? this.remainingRateLimitMs() ?? DEFAULT_RATE_LIMIT_WAIT_MS;
+          const retryAfterSeconds=Math.max(1,Math.ceil(waitMs/1000));
+          return withMeta({status:'pending',requestId:id,errorCode:'RETRY_REQUIRED',retryAfterSeconds,message:`Relay rate limit active; wait ${retryAfterSeconds}s before calling notibuddy_notify with resume_id='${id}'.`});
+        }
         return withMeta({status:'pending',requestId:id,errorCode:error instanceof DeadlineError?'WAIT_DEADLINE':'RETRY_REQUIRED',message:`Request is saved but no verified answer was received. Resume with resume_id='${id}'.`});
       }finally {
         this.senderStream.releaseIdle(this.keepStreamAlive);
@@ -814,6 +919,12 @@ export class NotiBuddyClient {
       }catch(error) {
         options.signal?.throwIfAborted();
         if(error instanceof TerminalRequestError){pending.expiresAt=0;this.store.remove('reply:'+pending.id);}
+        else if(error instanceof RelayHTTPError && error.status===429) {
+          const waitMs=parseRetryAfterMs(error.retryAfter) ?? this.remainingRateLimitMs() ?? DEFAULT_RATE_LIMIT_WAIT_MS;
+          const secs=Math.max(1,Math.ceil(waitMs/1000));
+          warnings.push(`Rate limited while checking controls for ${pending.id}; wait ${secs}s before retrying`);
+          break;
+        }
         else {pending.unavailable=true;warnings.push(`Could not verify a reply for ${pending.id}; its saved data was preserved`);}
       }
     }

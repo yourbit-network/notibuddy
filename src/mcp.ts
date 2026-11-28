@@ -608,6 +608,7 @@ export async function createMcpServer(options: RoutingOptions = {}, store = new 
           ...(result.answer !== undefined ? { answer: result.answer } : {}),
           ...(result.decoded !== undefined ? { decoded: result.decoded } : {}),
           ...(result.errorCode !== undefined ? { errorCode: result.errorCode } : {}),
+          ...(result.retryAfterSeconds !== undefined ? { retryAfterSeconds: result.retryAfterSeconds } : {}),
           ...(result.message !== undefined ? { message: result.message } : {}),
           ...(result.templateId !== undefined ? { templateId: result.templateId } : {}),
           ...(result.templateSlug !== undefined ? { templateSlug: result.templateSlug } : {}),

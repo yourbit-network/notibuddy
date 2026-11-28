@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.6 — 2026-11-28
+
+- **Shared Persisted `429 Retry-After` & Load-Scale Cooldown:** Persist relay rate-limit cooldown (`retryNotBeforeMs`) and `X-NotiBuddy-Load-Scale` state in the destination pending store so concurrent CLI, MCP, `nb gate`, and hook calls share active backoff windows instead of repeating requests into `429` limits.
+- **Smarter Rate-Limit Backoff Across Wait & Activity Loops:** Surface `retryAfterSeconds` on pending rate-limited `notibuddy_notify` responses, honor `retryAfterSeconds` in `waitForDecision` (`nb gate` and hooks), short-circuit `notibuddy_activity` polling on `429`, and pause `/v2/sender/ws` reconnects and credential recovery while a cooldown is active.
+
 ## 0.4.5 — 2026-11-28
 
 - **Resilient Setup Code Extraction (`nb pair` & Hosted OAuth):** Parse `nbpair1.<b64u>` setup codes directly out of arbitrary surrounding text—including the full multi-line setup instructions copied by **Share Setup** / **Copy Setup** in NotiBuddy on iOS and iPadOS, Markdown code blocks, quotes, and hard line-wrapped terminal or email copies—while failing closed when multiple distinct setup codes are present.
