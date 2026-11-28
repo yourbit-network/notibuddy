@@ -16,6 +16,7 @@
   <a href="https://www.npmjs.com/package/notibuddy"><img src="https://img.shields.io/npm/v/notibuddy?color=CB3837&logo=npm&logoColor=white" alt="npm version" /></a>
   <a href="https://github.com/yourbit-network/notibuddy/blob/main/PROTOCOL.md"><img src="https://img.shields.io/badge/Protocol-v1-10B981" alt="Protocol v1" /></a>
   <a href="https://github.com/yourbit-network/notibuddy/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-3B82F6" alt="MIT License" /></a>
+  <a href="https://mcptry.com/servers/io.github.yourbit-network/notibuddy"><img src="https://mcptry.com/badge/io.github.yourbit-network/notibuddy" alt="mcptry" /></a>
 </p>
 
 <p align="center">
@@ -74,17 +75,17 @@ Install `nb`, `notibuddy`, and `notibuddy-mcp` via Homebrew (recommended if you 
 brew install yourbit-network/tap/notibuddy
 
 # Or global npm install:
-npm install -g notibuddy@0.4.4
+npm install -g notibuddy@0.4.5
 ```
 
-In the remaining examples, `nb` is shorthand for the installed `nb` binary (or `npx -y notibuddy@0.4.4`).
+In the remaining examples, `nb` is shorthand for the installed `nb` binary (or `npx -y notibuddy@0.4.5`).
 
 In the NotiBuddy iOS app, open **Connect -> Add a connection -> Share Setup**, copy the setup string, and pipe it into `pair` so the secret never enters shell history:
 
 ```bash
-pbpaste | npx -y notibuddy@0.4.4 pair --to personal
+pbpaste | npx -y notibuddy@0.4.5 pair --to personal
 # Verify relay connectivity and phone approval:
-npx -y notibuddy@0.4.4 doctor --to personal
+npx -y notibuddy@0.4.5 doctor --to personal
 ```
 
 > **Keep setup strings private:** Anyone holding an unused `nbpair1.…` setup code can race to connect first within its 10-minute automatic window. Never paste pairing strings into an AI chat, terminal history, or repository.
@@ -121,7 +122,7 @@ Using `--client <id>` starts cleanly before pairing, routes automatically when o
   "mcpServers": {
     "notibuddy": {
       "command": "npx",
-      "args": ["-y", "notibuddy@0.4.4", "mcp", "--client", "claude-desktop"]
+      "args": ["-y", "notibuddy@0.4.5", "mcp", "--client", "claude-desktop"]
     }
   }
 }
@@ -137,7 +138,7 @@ Pin an MCP server to one fixed destination (tools cannot choose another phone) o
   "mcpServers": {
     "notibuddy": {
       "command": "npx",
-      "args": ["-y", "notibuddy@0.4.4", "mcp", "--to", "personal", "--sender", "Coding assistant"]
+      "args": ["-y", "notibuddy@0.4.5", "mcp", "--to", "personal", "--sender", "Coding assistant"]
     }
   }
 }

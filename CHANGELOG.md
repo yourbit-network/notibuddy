@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.5 — 2026-11-28
+
+- **Resilient Setup Code Extraction (`nb pair` & Hosted OAuth):** Parse `nbpair1.<b64u>` setup codes directly out of arbitrary surrounding text—including the full multi-line setup instructions copied by **Share Setup** / **Copy Setup** in NotiBuddy on iOS and iPadOS, Markdown code blocks, quotes, and hard line-wrapped terminal or email copies—while failing closed when multiple distinct setup codes are present.
+- **Multiline Interactive Terminal Paste:** Drain complete multi-chunk pastes at the interactive `nb pair` prompt without echoing or stopping at the first newline, preventing trailing instruction lines from leaking into the shell.
+
 ## 0.4.4 — 2026-11-27
 
 - **Official MCP Registry Remote Endpoint:** Declare the hosted Streamable HTTP MCP endpoint (`https://mcp.notibuddy.app/mcp`) under `remotes` alongside the local npm `stdio` package in `server.json`.
