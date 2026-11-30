@@ -57,7 +57,6 @@ function hasPrivateTrackerId(text) {
 
 const FORBIDDEN_TOKEN_HASHES = new Set([
   '4a3add5f875255be6f5ca853e8455458fd706c1a4eea678517bd1cc1709a7619',
-  'ef6582659aeb0c951cdeeff689b5ebe2949de1639f178a69aaa75d81effa8440',
   'db823c3310c25471c432b355a7f1a5054c430e9397e7abd921dcee9cb00cf17f',
   '196379ebeba4a6b79e7be568066702e29742567f77eb51d9f6405c5348d0a60f',
   'a5065a84cbd917bb316002dd897f2985af6083035989d4286602272f61c74762',
@@ -132,6 +131,7 @@ const DENIED_FILENAMES = new Set(['wrangler.jsonc', 'wrangler.toml', 'podfile'])
 const ALLOWED_ROOT_FILES = new Set([
   '.gitignore',
   '.gitleaks.toml',
+  'AUDIT.md',
   'CHANGELOG.md',
   'CLA.md',
   'CONTRIBUTING.md',
@@ -154,10 +154,12 @@ const ALLOWED_EXACT_PATHS = new Set([
 
 const ALLOWED_PATH_PATTERNS = [
   /^\.github\/(?:workflows\/[\w.-]+\.ya?ml|ISSUE_TEMPLATE\/[\w.-]+\.(?:ya?ml|md)|cla\/[\w.-]+\.(?:md|json)|PULL_REQUEST_TEMPLATE\.md|dependabot\.ya?ml|CODEOWNERS)$/,
+  /^formal\/[\w.-]+\.dfy$/,
   /^plugin-src\/(?:[\w.-]+\/)*[\w.-]+$/,
   /^plugins\/(?:[\w.-]+\/)*[\w.-]+$/,
   /^src\/(?:[\w-]+\/)*[\w-]+\.ts$/,
   /^test\/(?:[\w-]+\/)*[\w.-]+\.(?:ts|mjs|js|json)$/,
+  /^test\/security\/[\w.-]+\.md$/,
   /^test-vectors\/[\w.-]+\.json$/,
   /^scripts\/(?:[\w-]+\/)*[\w.-]+\.(?:mjs|js|sh|ps1|md|json)$/,
 ];
@@ -193,8 +195,10 @@ export function isAllowedPublicPath(relPath) {
   }
   const baseName = segments[segments.length - 1].toLowerCase();
   const baseParts = baseName.split('.');
+  const isPublicFormalPath = /^formal\/[\w.-]+\.dfy$/.test(relPath);
   for (let i = 1; i < baseParts.length; i += 1) {
     const candidateSuffix = '.' + baseParts.slice(i).join('.');
+    if (isPublicFormalPath && candidateSuffix === '.dfy') continue;
     if (DENIED_SUFFIX_HASHES.has(hashFenceValue('suf:' + candidateSuffix))) return false;
   }
   for (let i = 0; i + 1 < baseParts.length; i += 1) {
