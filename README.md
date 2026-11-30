@@ -30,7 +30,8 @@
   <a href="https://notibuddy.app/github-actions">GitHub Actions</a> ·
   <a href="https://github.com/yourbit-network/notibuddy/blob/main/PROTOCOL.md">Protocol</a> ·
   <a href="https://github.com/yourbit-network/notibuddy/blob/main/SECURITY.md">Security</a> ·
-  <a href="https://github.com/yourbit-network/notibuddy/blob/main/AUDIT.md">Audit</a>
+  <a href="https://github.com/yourbit-network/notibuddy/blob/main/AUDIT.md">Audit</a> ·
+  <a href="https://github.com/yourbit-network/notibuddy/tree/main/formal">Dafny Proofs</a>
 </p>
 
 <p align="center">
@@ -61,6 +62,8 @@ Agent / CLI / CI                      iPhone / iPad / Watch
 3. The local client verifies the phone's signature and fails closed: only a verified `resolved` reply matching the approving action (plus `authenticated: true` when requested) counts as approval.
 
 > **Content-blind relay:** Neither the relay nor APNs can read prompts, choices, diffs, files, or replies. The relay does observe routing metadata (device and sender key IDs, primitive types, timestamps, sizes, delivery status, APNs tokens, and IP addresses) and validates/caches stripped structural skeletons (`tpl_<sha256>`) for custom screens.
+
+> **Verify it yourself:** Security claims are backed by [8 live security-invariant suites](https://github.com/yourbit-network/notibuddy#live-security-invariants) (wire confidentiality, hostile-relay integrity, zero-telemetry egress, and [4 Dafny 4.11 formal models](https://github.com/yourbit-network/notibuddy/tree/main/formal)). Start with [AUDIT.md](https://github.com/yourbit-network/notibuddy/blob/main/AUDIT.md) or run `npm run test:security` offline.
 
 ## Quick start
 
