@@ -24,7 +24,7 @@ import { latestNewerVersion } from './update-check.js';
 import { z } from 'zod';
 import { bindCredentials } from './credential-recovery.js';
 import type { DestinationStore } from './config.js';
-import type { NotiBuddyConfig, RequestEnvelope, ReplyEnvelope, ErrorEnvelope, AskPayload, ActivityPayload, AnswerPayload, PrimitiveType, SenderRegistrationPayload } from './types.js';
+import type { NotiBuddyConfig, RequestEnvelope, ReplyEnvelope, ErrorEnvelope, AskPayload, ActivityPayload, AnswerPayload, PrimitiveType, SenderRegistrationPayload, PresentationHints } from './types.js';
 import { sealRequest, openReply, openError, validateIdentifier } from './protocol.js';
 import { generateReplyKeyPair } from './crypto.js';
 import { PendingStore, PendingStorageError, type PendingReply, type ActivitySession } from './pending-store.js';
@@ -230,6 +230,18 @@ function mergeActivityUpdateParams(prev:ParsedActivityParams,next:ParsedActivity
     sensitive:next.sensitive===true || prev.sensitive===true ? true : (next.sensitive ?? prev.sensitive),
     presentation,
   };
+}
+
+const MAX_SENSITIVE_ACTIVITY_CACHE = 256;
+const sensitiveActivityText = new Map<string,{title?:string;status?:string;presentation?:PresentationHints}>();
+function rememberSensitiveActivityText(key:string,value:{title?:string;status?:string;presentation?:PresentationHints}):void {
+  sensitiveActivityText.delete(key);
+  while(sensitiveActivityText.size>=MAX_SENSITIVE_ACTIVITY_CACHE) {
+    const oldest=sensitiveActivityText.keys().next().value;
+    if(oldest===undefined)break;
+    sensitiveActivityText.delete(oldest);
+  }
+  sensitiveActivityText.set(key,value);
 }
 
 export class NotiBuddyClient {
@@ -883,8 +895,26 @@ export class NotiBuddyClient {
       return withMeta({status:'pending',requestId:id,message:`Call notibuddy_notify with resume_id='${id}' (or run nb notify --resume '${id}') to check again, including after restarting this client.`});
     });
   }
+  private sensitiveActivityKey(activityId:string):string {
+    return JSON.stringify([this.store.root,this.config.relay,this.config.pairingToken ?? this.config.token,this.config.device.id,this.config.senderKeyId,activityId]);
+  }
+  private scrubSensitiveSession(session:ActivitySession):ActivitySession {
+    const scrubPayload=(p:ActivityPayload):ActivityPayload=>{
+      if(p.sensitive!==true)return p;
+      const {status:_status,presentation:_presentation,...rest}=p;
+      return {...rest,title:'Sensitive Activity'};
+    };
+    const nextPayload=scrubPayload(session.payload);
+    const nextPrevious=session.previous?this.scrubSensitiveSession(session.previous):undefined;
+    if(nextPayload===session.payload && nextPrevious===session.previous)return session;
+    return {
+      ...session,
+      payload:nextPayload,
+      ...(session.previous!==undefined?{previous:nextPrevious}:{}),
+    };
+  }
   private writeActivity(id:string,session:ActivitySession) {
-    this.store.write('activity:'+id,session,((session.expiresAt ?? 0)+600)*1000);
+    this.store.write('activity:'+id,this.scrubSensitiveSession(session),((session.expiresAt ?? 0)+600)*1000);
   }
   private async pollActivity(session:ActivitySession,options:CallOptions):Promise<{controls:AnswerPayload[];warnings:string[]}> {
     const warnings:string[]=[],events:{seq:number;answer:AnswerPayload}[]=[];
@@ -1015,13 +1045,19 @@ export class NotiBuddyClient {
       if(params.action!=='start' && session?.ended)throw Error('Activity already ended');
       const requestId='act_'+randomUUID().replaceAll('-',''),pair=await generateReplyKeyPair();
       const previous=params.action==='start'?undefined:session?.payload;
+      const sensitive=params.sensitive===true || previous?.sensitive===true;
+      const sensitiveKey=this.sensitiveActivityKey(params.activityId);
+      const cachedText=previous?.sensitive===true ? sensitiveActivityText.get(sensitiveKey) : undefined;
+      const prevTitle=previous?.sensitive===true ? cachedText?.title : previous?.title;
+      const prevStatus=previous?.sensitive===true ? cachedText?.status : previous?.status;
+      const prevPresentation=previous?.sensitive===true ? cachedText?.presentation : previous?.presentation;
       const payload:ActivityPayload={
-        sensitive:params.sensitive===true || previous?.sensitive===true,
+        sensitive,
         type:'activity',action:params.action,revision:(previous?.revision ?? 0)+1,activityId:previous?.activityId ?? requestId,
         primitive:params.timerMinutes!==undefined?'timer':previous?.primitive ?? 'stepper',
-        title:params.title ?? previous?.title ?? 'Agent Activity',source:previous?.source ?? {label:this.sender},
-        presentation:params.presentation ?? ((params.title!==undefined || params.status!==undefined)?undefined:previous?.presentation),
-        status:params.status ?? previous?.status,step:params.step ?? previous?.step,totalSteps:params.totalSteps ?? previous?.totalSteps,
+        title:params.title ?? prevTitle ?? (sensitive ? 'Sensitive Activity' : 'Agent Activity'),source:previous?.source ?? {label:this.sender},
+        presentation:params.presentation ?? ((params.title!==undefined || params.status!==undefined)?undefined:prevPresentation),
+        status:params.status ?? prevStatus,step:params.step ?? previous?.step,totalSteps:params.totalSteps ?? previous?.totalSteps,
         timerEndsAt:params.timerMinutes!==undefined?Math.floor(Date.now()/1000)+Math.round(params.timerMinutes*60):previous?.timerEndsAt,
         state:params.timerMinutes!==undefined?'running':previous?.state,remainingSeconds:params.timerMinutes!==undefined?undefined:previous?.remainingSeconds,
         controls:params.controls ?? previous?.controls ?? ['pause','resume','add_5m','cancel'],replyPub:pair.publicKeyB64u,
@@ -1030,15 +1066,21 @@ export class NotiBuddyClient {
       const version=params.action==='start'?(this.config.requestProtocol ?? 1):(session?.protocol ?? 1);
       const saved=await this.prepare(requestId,primitive,payload,pair.privateKey,MAX_ACTIVITY_TIMEOUT_SECONDS,call,version);
       const previousSession=session;
+      const previousCachedText=sensitiveActivityText.get(sensitiveKey);
       session={payload,requests:[...(previous?session!.requests:[]),{id:requestId,afterSeq:0,expiresAt:saved.expiresAt}],
         ended:params.action==='end',expiresAt:saved.expiresAt,protocol:version,pendingDispatch:requestId,previous:previousSession,
         lastControlSeq:previous?previousSession?.lastControlSeq:undefined,pollOffset:previous?previousSession?.pollOffset:undefined};
+      if(params.action==='end')sensitiveActivityText.delete(sensitiveKey);
+      else if(payload.sensitive===true)rememberSensitiveActivityText(sensitiveKey,{title:payload.title,status:payload.status,presentation:payload.presentation});
+      else sensitiveActivityText.delete(sensitiveKey);
       this.writeActivity(params.activityId,session);
       try {
         await this.dispatchSaved(requestId,saved,call,payload);
         delete session.pendingDispatch;delete session.previous;this.writeActivity(params.activityId,session);
       }catch(error) {
         if(error instanceof DispatchRejectedError && error.definitive) {
+          if(previousCachedText)rememberSensitiveActivityText(sensitiveKey,previousCachedText);
+          else sensitiveActivityText.delete(sensitiveKey);
           if(previousSession)this.writeActivity(params.activityId,previousSession);else this.store.remove(storeId);
           this.store.remove('reply:'+requestId);
           if(error.code==='CLOCK_SKEW')throw Error(clockSkewMessage);
@@ -1085,6 +1127,7 @@ export class NotiBuddyClient {
         const queued=this.pendingActivityUpdates.get(params.activityId);
         if(queued?.timer)clearTimeout(queued.timer);
         this.pendingActivityUpdates.delete(params.activityId);
+        sensitiveActivityText.delete(this.sensitiveActivityKey(params.activityId));
         return {status:'cancelled',activityId:params.activityId,controls:[]};
       }
       const queued=this.pendingActivityUpdates.get(params.activityId);
