@@ -1,0 +1,121 @@
+name: Security Invariants
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: security-invariants-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  invariant-suite:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: INV-01 Wire Confidentiality
+            test: test/security/01-wire-confidentiality.test.ts
+          - check: INV-02 Hostile Relay Integrity
+            test: test/security/02-hostile-relay-integrity.test.ts
+          - check: INV-03 Routing Hook Gate Policy
+            test: test/security/03-routing-hook-and-gate-policy.test.ts
+          - check: INV-04 Pairing and Invitations
+            test: test/security/04-pairing-and-invitation-security.test.ts
+          - check: INV-05 Local Storage and Egress
+            test: test/security/05-local-storage-files-and-egress.test.ts
+          - check: INV-06 Independent Crypto
+            test: test/security/06-independent-crypto-verification.test.ts
+          - check: INV-07 Hosted MCP Boundary
+            test: test/security/07-hosted-mcp-boundary.test.ts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build
+      - run: npx tsx ${{ matrix.test }}
+
+  formal-verification:
+    name: INV-08 Formal Verification Dafny
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Ensure .NET 8 runtime is available
+        run: |
+          if ! dotnet --list-runtimes 2>/dev/null | grep -q 'Microsoft\.NETCore\.App 8\.'; then
+            sudo apt-get update && sudo apt-get install -y dotnet-runtime-8.0
+          fi
+      - name: Install pinned Dafny 4.11.0
+        run: |
+          curl -fsSL -o /tmp/dafny.zip https://github.com/dafny-lang/dafny/releases/download/v4.11.0/dafny-4.11.0-x64-ubuntu-22.04.zip
+          echo "a46a9ff7cdd720f7955854c78e95df13f4cfe6b80691b05f8654fe19e8267179  /tmp/dafny.zip" | sha256sum -c -
+          rm -rf "$RUNNER_TEMP/dafny" "$RUNNER_TEMP/dafny-pkg"
+          mkdir -p "$RUNNER_TEMP/dafny-pkg"
+          unzip -q /tmp/dafny.zip -d "$RUNNER_TEMP/dafny-pkg"
+          if [ -d "$RUNNER_TEMP/dafny-pkg/dafny" ]; then
+            mv "$RUNNER_TEMP/dafny-pkg/dafny" "$RUNNER_TEMP/dafny"
+          else
+            mv "$RUNNER_TEMP/dafny-pkg" "$RUNNER_TEMP/dafny"
+          fi
+          rm -rf "$RUNNER_TEMP/dafny-pkg" /tmp/dafny.zip
+          chmod +x "$RUNNER_TEMP/dafny/dafny"
+          echo "$RUNNER_TEMP/dafny" >> "$GITHUB_PATH"
+      - run: dafny --version
+      - run: npm ci
+      - run: npm run build
+      - run: NOTIBUDDY_REQUIRE_DAFNY=1 npm run verify:formal
+
+  cross-platform:
+    name: Cross-platform (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-latest, node: 24}
+          - {os: windows-latest, node: 24}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ matrix.node }}
+          package-manager-cache: false
+      - run: npm ci
+      - run: npm run build
+      - run: npm run test:security
+
+  required:
+    name: Required security checks
+    if: always()
+    needs: [invariant-suite, formal-verification, cross-platform]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Require all security invariants, formal verification, and cross-platform checks to pass
+        env:
+          INVARIANT_SUITE_RESULT: ${{ needs.invariant-suite.result }}
+          FORMAL_RESULT: ${{ needs.formal-verification.result }}
+          CROSS_PLATFORM_RESULT: ${{ needs.cross-platform.result }}
+        run: test "$INVARIANT_SUITE_RESULT" = success && test "$FORMAL_RESULT" = success && test "$CROSS_PLATFORM_RESULT" = success
