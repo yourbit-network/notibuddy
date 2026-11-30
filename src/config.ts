@@ -72,6 +72,7 @@ export class DestinationStore {
   }
   async open(name: string): Promise<{record:DestinationRecord; signingKey:CryptoKey}> {
     const record=this.read(name), {config,keys}=record;validateRequestSettings(config);
+    config.relay=normalizeRelay(config.relay);
     const signingKey=await importSenderPrivateKey(keys.privateKeyJwk);
     const challenge=new TextEncoder().encode('notibuddy/local-key-check');
     if (!isValidP256PublicKey(config.device.encPub) || !isValidP256PublicKey(config.device.sigPub) ||
