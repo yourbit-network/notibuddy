@@ -292,7 +292,7 @@ export async function createMcpServer(options: RoutingOptions = {}, store = new 
 
   const MAX_DRY_RUN_DRAFTS = 8;
   const DRY_RUN_DRAFT_TTL_MS = 10 * 60_000;
-  const dryRunDrafts = new Map<string, { args: Record<string, unknown>; expiresAtMs: number }>();
+  const dryRunDrafts = new Map<string, { args: Record<string, unknown>; routeName: string; expiresAtMs: number }>();
   const prepareDryRunDraftArgs = (rawArgs: Record<string, unknown>): Record<string, unknown> => {
     if (
       rawArgs.draft_id !== undefined ||
@@ -340,7 +340,9 @@ export async function createMcpServer(options: RoutingOptions = {}, store = new 
     delete hoisted.screen;
     return hoisted;
   };
-  const resolveDryRunDraft = (rawArgs: Record<string, unknown>): Record<string, unknown> => {
+  const resolveDryRunDraft = (
+    rawArgs: Record<string, unknown>
+  ): { effectiveArgs: Record<string, unknown>; draftRouteName: string } => {
     const prepared = prepareDryRunDraftArgs(rawArgs);
     const now = Date.now();
     for (const [k, v] of dryRunDrafts) {
@@ -384,6 +386,20 @@ export async function createMcpServer(options: RoutingOptions = {}, store = new 
         );
       }
     }
+    if (entry.args.requires_auth === true && prepared.requires_auth === false) {
+      throw new Error('Cannot downgrade requires_auth on a validated dry-run draft. Omit draft_id to send a new request.');
+    }
+    if (entry.args.sensitive === true && prepared.sensitive === false) {
+      throw new Error('Cannot downgrade sensitive on a validated dry-run draft. Omit draft_id to send a new request.');
+    }
+    if (prepared.to !== undefined && prepared.to !== entry.routeName) {
+      throw new Error('Cannot redirect a validated dry-run draft to a different destination. Omit draft_id to send to another destination.');
+    }
+    if (clientRouter && prepared.to !== undefined) {
+      throw new Error(
+        `This server uses client binding '--client ${clientRouter.clientId}' and does not accept a per-call 'to' parameter.`
+      );
+    }
     dryRunDrafts.delete(draftId);
     const merged: Record<string, unknown> = { ...entry.args };
     for (const overrideKey of ['to', 'title', 'wait_seconds', 'timeout_seconds', 'requires_auth', 'sensitive', 'presentation']) {
@@ -391,9 +407,9 @@ export async function createMcpServer(options: RoutingOptions = {}, store = new 
         merged[overrideKey] = prepared[overrideKey];
       }
     }
-    return merged;
+    return { effectiveArgs: merged, draftRouteName: entry.routeName };
   };
-  const storeDryRunDraft = (validatedArgs: Record<string, unknown>): string => {
+  const storeDryRunDraft = (validatedArgs: Record<string, unknown>, routeName: string): string => {
     const now = Date.now();
     for (const [k, v] of dryRunDrafts) {
       if (v.expiresAtMs <= now) dryRunDrafts.delete(k);
@@ -407,7 +423,7 @@ export async function createMcpServer(options: RoutingOptions = {}, store = new 
     delete copy.dry_run;
     delete copy.draft_id;
     const draftId = `drf_${randomBytes(8).toString('hex')}`;
-    dryRunDrafts.set(draftId, { args: copy, expiresAtMs: now + DRY_RUN_DRAFT_TTL_MS });
+    dryRunDrafts.set(draftId, { args: copy, routeName, expiresAtMs: now + DRY_RUN_DRAFT_TTL_MS });
     return draftId;
   };
 
@@ -506,38 +522,31 @@ export async function createMcpServer(options: RoutingOptions = {}, store = new 
         throw new Error(unsupportedToolHint(name, selectable));
       }
       if (args?.to !== undefined && typeof args.to !== 'string') throw new Error('to must be a destination name');
-      const route = clientRouter
-        ? await clientRouter.resolve(args?.to as string | undefined)
-        : staticRouter!.resolve(args?.to as string | undefined);
-      const client = route.client;
-
-      if (name === 'notibuddy_files') {
-        const action = args?.action;
-        if (action !== 'list' && action !== 'receive') {
-          throw new Error("Invalid action: expected 'list' or 'receive'.");
-        }
-        if (action === 'receive') {
-          if (typeof args?.id !== 'string') {
-            throw new Error("A file ID is required for action 'receive'. Call notibuddy_files with { \"action\": \"list\" } first.");
-          }
-          const result = await route.files.receive(args.id, { signal: extra.signal });
-          return { content: [{ type: 'text', text: JSON.stringify({ to: route.name, connectionId: route.record.connectionId, result }) }] };
-        }
-        if (args?.id !== undefined) {
-          throw new Error("Do not pass 'id' with action 'list'. Use { \"action\": \"receive\", \"id\": \"file_...\" } to download a file.");
-        }
-        const result = await route.files.list({ signal: extra.signal });
-        return { content: [{ type: 'text', text: JSON.stringify({ to: route.name, connectionId: route.record.connectionId, result }) }] };
-      }
+      const resolveRoute = async (to?: string) =>
+        clientRouter ? await clientRouter.resolve(to) : staticRouter!.resolve(to);
 
       if (name === 'notibuddy_notify') {
-        const effectiveArgs =
+        const isDraftRedemption =
           args?.draft_id !== undefined ||
           (args?.dry_run !== true &&
             isPlainObject(args?.screen) &&
-            args.screen.draft_id !== undefined)
-            ? resolveDryRunDraft(args as Record<string, unknown>)
-            : ((args ?? {}) as Record<string, unknown>);
+            args.screen.draft_id !== undefined);
+        const { effectiveArgs, draftRouteName } = isDraftRedemption
+          ? resolveDryRunDraft(args as Record<string, unknown>)
+          : { effectiveArgs: (args ?? {}) as Record<string, unknown>, draftRouteName: undefined };
+        const routeTarget =
+          effectiveArgs.to !== undefined
+            ? (effectiveArgs.to as string)
+            : selectable
+              ? draftRouteName
+              : undefined;
+        const route = await resolveRoute(routeTarget);
+        if (draftRouteName !== undefined && route.name !== draftRouteName) {
+          throw new Error(
+            'Cannot redirect a validated dry-run draft to a different destination. Omit draft_id to send to another destination.'
+          );
+        }
+        const client = route.client;
         if (effectiveArgs?.resume_id !== undefined && (effectiveArgs?.title !== undefined || effectiveArgs?.diff !== undefined || effectiveArgs?.screen !== undefined || effectiveArgs?.options !== undefined || effectiveArgs?.fields !== undefined || effectiveArgs?.input_placeholder !== undefined)) {
           throw new Error('Pass resume_id without title, options, fields, input_placeholder, diff, or screen.');
         }
@@ -592,7 +601,7 @@ export async function createMcpServer(options: RoutingOptions = {}, store = new 
 
         const draftId =
           result.status === 'dry_run' && result.valid === true
-            ? storeDryRunDraft(effectiveArgs)
+            ? storeDryRunDraft(effectiveArgs, route.name)
             : undefined;
 
         const safeResult = {
@@ -626,6 +635,28 @@ export async function createMcpServer(options: RoutingOptions = {}, store = new 
             },
           ],
         };
+      }
+
+      const route = await resolveRoute(args?.to as string | undefined);
+      const client = route.client;
+
+      if (name === 'notibuddy_files') {
+        const action = args?.action;
+        if (action !== 'list' && action !== 'receive') {
+          throw new Error("Invalid action: expected 'list' or 'receive'.");
+        }
+        if (action === 'receive') {
+          if (typeof args?.id !== 'string') {
+            throw new Error("A file ID is required for action 'receive'. Call notibuddy_files with { \"action\": \"list\" } first.");
+          }
+          const result = await route.files.receive(args.id, { signal: extra.signal });
+          return { content: [{ type: 'text', text: JSON.stringify({ to: route.name, connectionId: route.record.connectionId, result }) }] };
+        }
+        if (args?.id !== undefined) {
+          throw new Error("Do not pass 'id' with action 'list'. Use { \"action\": \"receive\", \"id\": \"file_...\" } to download a file.");
+        }
+        const result = await route.files.list({ signal: extra.signal });
+        return { content: [{ type: 'text', text: JSON.stringify({ to: route.name, connectionId: route.record.connectionId, result }) }] };
       }
 
       if (name === 'notibuddy_activity') {
