@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.7 — 2026-12-01
+
+- **Zero-PII Client Surface `User-Agent` Headers:** Tag outbound relay, WebSocket stream, screen, file, hook, and update-check requests with a structured zero-PII `User-Agent` (`NotiBuddy-CLI|MCP|Hook/<version> (<platform>; <arch>; node/<major>; npm|homebrew)`) for release compatibility diagnostics without transmitting user or device identifiers.
+- **8-Character Pairing & Split-Key Hosted Custody Docs:** Update the package `README.md` and generated setup plugin skills (`notibuddy-setup` across Claude Code, Codex, Cursor, and Antigravity) to direct users cleanly between local E2EE `stdio` MCP (`notibuddy.app/setup-local.md`), hosted cloud OAuth / 8-character short-code pairing (`notibuddy.app/setup-cloud.md`), and CI approval gates (`notibuddy.app/setup-ci.md`), reflecting split-key custody and zero-plaintext-at-rest storage on `mcp.notibuddy.app`.
+- **Public Security Invariant Verification Suite:** Ship public security invariant tests (`test/security/`) and `AUDIT.md` covering wire confidentiality, hostile-relay integrity, routing/hook/gate policies, pairing security, local storage/file egress, independent crypto verification, and hosted MCP boundary contracts.
+
 ## 0.4.6 — 2026-11-28
 
 - **Shared Persisted `429 Retry-After` & Load-Scale Cooldown:** Persist relay rate-limit cooldown (`retryNotBeforeMs`) and `X-NotiBuddy-Load-Scale` state in the destination pending store so concurrent CLI, MCP, `nb gate`, and hook calls share active backoff windows instead of repeating requests into `429` limits.

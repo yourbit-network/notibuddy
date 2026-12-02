@@ -7,8 +7,8 @@
 <h1 align="center">NotiBuddy</h1>
 
 <p align="center">
-  <strong>Not just push alerts: an end-to-end encrypted native UI on iPhone and Apple Watch for coding agents, CLIs, and CI.</strong><br />
-  Render custom screens from JSON, review syntax-highlighted diffs, collect forms and replies, run Dynamic Island timers, send files from your phone to your computer, and gate deploys with device-signed approvals.
+  <strong>Review code, answer questions, and approve running tasks from your iPhone or iPad. Receive notifications and follow Live Activities on Apple Watch.</strong><br />
+  Use the local CLI or local MCP for end-to-end encryption between your computer and paired devices. Hosted MCP connects cloud apps through a bridge that split-wraps connection keys and processes content only in memory during an active in-flight request.
 </p>
 
 <p align="center">
@@ -44,7 +44,7 @@
 
 This repository contains the open-source MIT computer client (`notibuddy`, `nb`, and `notibuddy-mcp` on [npm](https://www.npmjs.com/package/notibuddy)), official coding-agent plugins, and [Protocol v1](https://github.com/yourbit-network/notibuddy/blob/main/PROTOCOL.md) specification from **Yourbit, LLC**.
 
-## How it works
+## How the local client works
 
 ```text
 Agent / CLI / CI                      iPhone / iPad / Watch
@@ -58,7 +58,7 @@ Agent / CLI / CI                      iPhone / iPad / Watch
 ```
 
 1. Your agent, CLI, or CI runner seals a request with HPKE (RFC 9180), signs it with its P-256 sender key, and sends ciphertext through the hosted relay.
-2. Your paired iPhone, iPad, or Apple Watch decrypts and renders it natively (custom screen, diff, form, timer, or approval prompt) and signs your reply with its P-256 device key.
+2. Your paired device decrypts the request. iPhone and iPad display full Custom Native Screens, diffs, forms, and approval prompts; Apple Watch supports notifications, replies, and Live Activities. Replies are signed with the device's P-256 key.
 3. The local client verifies the phone's signature and fails closed: only a verified `resolved` reply matching the approving action (plus `authenticated: true` when requested) counts as approval.
 
 > **Content-blind relay:** Neither the relay nor APNs can read prompts, choices, diffs, files, or replies. The relay does observe routing metadata (device and sender key IDs, primitive types, timestamps, sizes, delivery status, APNs tokens, and IP addresses) and validates/caches stripped structural skeletons (`tpl_<sha256>`) for custom screens.
@@ -71,7 +71,15 @@ Agent / CLI / CI                      iPhone / iPad / Watch
 
 Install [NotiBuddy on the App Store](https://apps.apple.com/app/id6823749991) for iPhone and iPad (iOS 17+) and Apple Watch (watchOS 10+). On desktop, you can scan the QR code at [notibuddy.app/setup](https://notibuddy.app/setup).
 
-### 2. Install the CLI and pair your computer
+### 2a. Connect with Hosted MCP
+
+Add **`https://mcp.notibuddy.app/mcp`** to your MCP client ([setup-cloud.md](https://notibuddy.app/setup-cloud.md) · [auth.md](https://notibuddy.app/auth.md)). Enter its **8-character pairing code** (such as `K7M9-P4QX`) in **NotiBuddy → Connect → Add a connection (or + Add)** under **Connect an AI agent** and approve on your device. No local CLI installation is required.
+
+The Hosted MCP Bridge split-wraps per-connection keys with your AI app's token (zero message content is stored at rest) and processes notifications and replies only in memory during an active in-flight request; the NotiBuddy relay cannot read this content. For keys stored on your computer, use the local setup below.
+
+*AI agent environment router:* [notibuddy.app/connect.md](https://notibuddy.app/connect.md) ([setup-local.md](https://notibuddy.app/setup-local.md) · [setup-cloud.md](https://notibuddy.app/setup-cloud.md) · [setup-ci.md](https://notibuddy.app/setup-ci.md)).
+
+### 2b. Install and pair the local CLI
 
 Install `nb`, `notibuddy`, and `notibuddy-mcp` via Homebrew (recommended if you use agent hooks or shell gates), or run directly with `npx -y`:
 
@@ -80,17 +88,18 @@ Install `nb`, `notibuddy`, and `notibuddy-mcp` via Homebrew (recommended if you 
 brew install yourbit-network/tap/notibuddy
 
 # Or global npm install:
-npm install -g notibuddy@0.4.6
+npm install -g notibuddy@0.4.7
 ```
 
-In the remaining examples, `nb` is shorthand for the installed `nb` binary (or `npx -y notibuddy@0.4.6`).
+In the remaining examples, `nb` is shorthand for the installed `nb` binary (or `npx -y notibuddy@0.4.7`).
 
-In the NotiBuddy iOS app, open **Connect -> Add a connection -> Share Setup**, copy the setup string, and pipe it into `pair` so the secret never enters shell history:
+In the NotiBuddy iOS app, open **Connect → Add a connection (or + Add) → Pair a computer or CLI → Create setup code → Share Setup**. Transfer the private setup bundle to your computer, then run the pairing command in your own Terminal so the secret never enters shell history:
 
 ```bash
-pbpaste | npx -y notibuddy@0.4.6 pair --to personal
+# macOS (after copying the private setup bundle; on Linux/Windows omit "pbpaste |" and paste into stdin):
+pbpaste | npx -y notibuddy@0.4.7 pair --to personal
 # Verify relay connectivity and phone approval:
-npx -y notibuddy@0.4.6 doctor --to personal
+npx -y notibuddy@0.4.7 doctor --to personal
 ```
 
 > **Keep setup strings private:** Anyone holding an unused `nbpair1.…` setup code can race to connect first within its 10-minute automatic window. Never paste pairing strings into an AI chat, terminal history, or repository.
@@ -127,7 +136,7 @@ Using `--client <id>` starts cleanly before pairing, routes automatically when o
   "mcpServers": {
     "notibuddy": {
       "command": "npx",
-      "args": ["-y", "notibuddy@0.4.6", "mcp", "--client", "claude-desktop"]
+      "args": ["-y", "notibuddy@0.4.7", "mcp", "--client", "claude-desktop"]
     }
   }
 }
@@ -143,7 +152,7 @@ Pin an MCP server to one fixed destination (tools cannot choose another phone) o
   "mcpServers": {
     "notibuddy": {
       "command": "npx",
-      "args": ["-y", "notibuddy@0.4.6", "mcp", "--to", "personal", "--sender", "Coding assistant"]
+      "args": ["-y", "notibuddy@0.4.7", "mcp", "--to", "personal", "--sender", "Coding assistant"]
     }
   }
 }
@@ -252,7 +261,7 @@ Every MCP server chooses one routing mode at startup (there is no global default
 | --- | --- | --- |
 | Per-client binding (plugins & default) | `nb mcp --client claude-code` | Starts before pairing; auto-selects a sole paired phone; refuses ambiguity with multiple phones until `nb bind --client <id> --to <alias>` |
 | Fixed destination | `nb mcp --to personal` | Locks the server to one destination; tools cannot target another phone |
-| Explicit allowlist | `nb mcp --allow-to personal --allow-to work` | Exposes only listed destinations; every tool call must pass `to` |
+| Explicit allowlist | `nb mcp --allow-to personal --allow-to work` | Exposes only listed destinations; `notibuddy_notify`, `notibuddy_activity`, and `notibuddy_files` calls must pass `to` (`notibuddy_list_destinations` does not need `to`) |
 
 ### CLI commands
 
@@ -279,7 +288,7 @@ NotiBuddy encrypts payloads end-to-end between your computer and your paired App
 3. **Out-of-band pairing:** Public keys and device fingerprints are exchanged via HMAC-SHA256-verified `nbpair1.…` setup bundles.
 4. **Metadata and screen skeletons:** The hosted relay and APNs never see plaintext prompts, choices, diffs, files, or replies, but observe routing identities, primitive types, timestamps, sizes, delivery status, usage metadata, APNs tokens, IP addresses, and stripped custom-screen structural templates (`tpl_<sha256>`), including structural numeric/boolean form defaults (`stepper` `min`/`max`/`defaultInt`, `toggle` `defaultBool`, `picker` `defaultOptionIndex`).
 5. **Local credentials, revocation, and sender labels:** The CLI stores software keys under `~/.notibuddy` (mode `0700`/`0600` on Unix; private-directory ACLs on Windows) without a hardware keystore. **`nb unpair` removes local credentials only; disconnect the sender on your phone to revoke its approval.** `--sender` is descriptive text inside the encrypted payload (defaulting to hostname), never an access boundary, private inbox, or return address.
-6. **Local desktop vs. hosted remote MCP:** The local desktop client (`nb mcp` / CLI) provides true end-to-end encryption from your computer to your paired Apple device — no NotiBuddy server sees plaintext. The optional hosted remote connector (`https://mcp.notibuddy.app/mcp`, used by cloud, web, and mobile hosts) stores per-connection private keys encrypted at rest and decrypts them only in memory using the caller's verified OAuth token while keeping connector-to-phone payloads HPKE-encrypted; however, because the hosted connector processes plaintext transiently in memory, `type: "secret"` / `fieldType: "secret"` fields are disabled there and users requiring strict end-to-end encryption should use the local desktop client.
+6. **Local desktop vs. Hosted MCP:** **Local CLI and local MCP (`nb mcp` / CLI):** Encryption runs on your computer and paired devices—no NotiBuddy server sees plaintext. **Hosted MCP (`https://mcp.notibuddy.app/mcp`, used by cloud, web, and mobile hosts):** The Hosted MCP Bridge split-wraps per-connection keys encrypted at rest with the caller's verified OAuth token (so dormant keys cannot be unlocked at rest and zero message content is stored in the database) and processes plaintext transiently in memory only during an active in-flight request while keeping bridge-to-device payloads HPKE-encrypted. Because of this in-memory bridge boundary, `type: "secret"` / `fieldType: "secret"` fields are disabled on Hosted MCP and users requiring strict end-to-end encryption should use the local desktop client.
 
 Read the normative specification in [PROTOCOL.md](https://github.com/yourbit-network/notibuddy/blob/main/PROTOCOL.md), inspect the public Dafny 4.11.0 formal models in [`formal/`](https://github.com/yourbit-network/notibuddy/tree/main/formal), review vulnerability reporting and the threat-to-test matrix in [SECURITY.md](https://github.com/yourbit-network/notibuddy/blob/main/SECURITY.md#security-invariants-verification), or run the security-invariants and formal verification suites locally with `npm run test:security` and `npm run verify:formal`.
 

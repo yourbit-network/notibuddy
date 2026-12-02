@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { ecdsaSign } from './crypto.js';
 import { normalizeRelay } from './relay-url.js';
-import { httpSigningInput, recoverRotatedCredentials, RelayHTTPError, type CallOptions } from './client-http.js';
+import { clientUserAgent, httpSigningInput, recoverRotatedCredentials, RelayHTTPError, type CallOptions } from './client-http.js';
 import type { NotiBuddyConfig } from './types.js';
 
 export type SenderStreamEvent =
@@ -170,6 +170,7 @@ export class SenderStream {
       const signature = await ecdsaSign(this.signingKey, input);
       const headers: Record<string, string> = {
         Authorization: 'Bearer ' + this.config.token,
+        'User-Agent': clientUserAgent(),
         'X-Sender-Key-ID': this.config.senderKeyId,
         'X-Sender-Timestamp': stamp,
         'X-Sender-Nonce': nonce,

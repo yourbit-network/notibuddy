@@ -1,7 +1,7 @@
 // Screen template resolution, attestation, refresh-on-send, registration, and settlement verification.
 
 import { fromB64u, sha256, toB64u, toHex } from './crypto.js';
-import { DeadlineError, RelayHTTPError, relayJSON, type CallOptions } from './client-http.js';
+import { clientUserAgent, DeadlineError, RelayHTTPError, relayJSON, type CallOptions } from './client-http.js';
 import { normalizeRelay } from './relay-url.js';
 import {
   canonJson,
@@ -232,7 +232,7 @@ export async function fetchPublicTemplateRecord(
     const response = await Promise.race([
       fetch(url, {
         method: 'GET',
-        headers: { Accept: 'application/json' },
+        headers: { Accept: 'application/json', 'User-Agent': clientUserAgent() },
         signal,
         redirect: 'error',
       }),

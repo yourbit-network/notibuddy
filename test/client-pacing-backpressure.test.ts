@@ -14,10 +14,13 @@ import {
   NotiBuddyClient,
 } from '../src/client.js';
 import {
+  clientUserAgent,
+  getClientSurface,
   LOAD_SCALE_DECAY_MS,
   LoadScaleTracker,
   parseLoadScaleHeader,
   parseRetryAfterMs,
+  setClientSurface,
 } from '../src/client-http.js';
 import { waitForDecision } from '../src/approval.js';
 import { companionGrantInput, type CompanionGrant } from '../src/companion-grant.js';
@@ -809,4 +812,46 @@ test('pollActivity breaks on 429 without hammering second snapshot, and waitForD
   );
   assert.equal(outcome.outcome, 'approved');
   assert.deepEqual(sleeps, [60_000], 'waitForDecision must honor retryAfterSeconds=60 instead of 1s backoff');
+});
+
+test('custom zero-PII User-Agent includes surface, version, platform, arch, node major, and channel', async () => {
+  const previousSurface = getClientSurface();
+  const f = await makeFixture(1);
+  const originalFetch = globalThis.fetch;
+  try {
+    setClientSurface('MCP');
+    const mcpUA = clientUserAgent();
+    assert.match(mcpUA, /^NotiBuddy-MCP\/\d+\.\d+\.\d+ \([^;]+; [^;]+; node\/\d+; (?:npm|homebrew)\)$/);
+    assert.ok(!mcpUA.includes(os.hostname()), 'User-Agent must not leak hostname');
+
+    setClientSurface('Hook');
+    assert.match(clientUserAgent(), /^NotiBuddy-Hook\/\d+\.\d+\.\d+ \(/);
+
+    setClientSurface('CLI');
+    const cliUA = clientUserAgent();
+    assert.match(cliUA, /^NotiBuddy-CLI\/\d+\.\d+\.\d+ \(/);
+
+    let capturedUA: string | null = null;
+    globalThis.fetch = async (_url, init) => {
+      capturedUA = new Headers(init?.headers).get('user-agent');
+      const req = JSON.parse(String(init?.body)) as RequestEnvelope;
+      return Response.json({ requestId: req.requestId, seq: 1 }, { status: 202 });
+    };
+    const client = new NotiBuddyClient(
+      f.config,
+      f.sender.privateKey,
+      f.store,
+      undefined,
+      undefined,
+      { enabled: false },
+      undefined,
+      { activityUpdateDebounceMs: 0, dispatchPaceMs: 0 },
+    );
+    await client.notify({ title: 'UA check' });
+    assert.equal(capturedUA, cliUA);
+  } finally {
+    setClientSurface(previousSurface);
+    globalThis.fetch = originalFetch;
+    fs.rmSync(f.root, { recursive: true, force: true });
+  }
 });

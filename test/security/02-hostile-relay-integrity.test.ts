@@ -191,9 +191,12 @@ async function makeScreenReply(
     overrides.contextDigestOverride ??
     (await computeScreenContextDigest(request.requestId, utf8Encoder.encode(rawPlaintext)));
   const answer = await buildScreenRenderedAnswer(contextDigest, action, form, authenticated);
-  return await device.signV2Reply(request, replyPub, answer, {
-    ...(overrides.responder ? { responder: overrides.responder } : {}),
-  });
+  return await device.signV2Reply(
+    request,
+    replyPub,
+    answer,
+    overrides.responder ? { responder: overrides.responder } : {},
+  );
 }
 
 describe('[INV-02] Hostile Relay MITM & Fail-Closed Integrity', () => {

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { DestinationRecord } from './config.js';
 import { NOTIBUDDY_DIR } from './config.js';
 import { ecdsaSign, ecdsaVerify, hpkeOpenBytes } from './crypto.js';
-import { ClientUpgradeRequiredError, httpSigningInput, recoverRotatedCredentials, type CallOptions } from './client-http.js';
+import { clientUserAgent, ClientUpgradeRequiredError, httpSigningInput, recoverRotatedCredentials, type CallOptions } from './client-http.js';
 import { bindCredentials } from './credential-recovery.js';
 import type { DestinationStore } from './config.js';
 import { normalizeRelay } from './relay-url.js';
@@ -165,7 +165,7 @@ export class FileInbox {
       const payload=body ? JSON.stringify(body) : '', timestamp=String(Math.floor(Date.now()/1000)),nonce=randomUUID();
       const signature=await ecdsaSign(this.signingKey,httpSigningInput(this.record.config.token,method,route,timestamp,nonce,hash(payload)));
       const response=await abortable(()=>fetch(normalizeRelay(this.record.config.relay)+'/v1'+route,{method,
-        headers:{Authorization:`Bearer ${this.record.config.token}`,'Content-Type':'application/json',
+        headers:{Authorization:`Bearer ${this.record.config.token}`,'Content-Type':'application/json','User-Agent':clientUserAgent(),
           'X-Sender-Key-ID':this.record.config.senderKeyId,'X-Sender-Timestamp':timestamp,'X-Sender-Nonce':nonce,'X-Sender-Signature':signature},
         ...(payload ? {body:payload} : {}),signal,redirect:'error'}),signal);
       if(!response.ok) { const bytes=await bounded(response,8192,signal);let message=`File relay returned ${response.status}`;

@@ -304,11 +304,13 @@ async function defaultDispatch(params: {
   root: string;
 }): Promise<DecisionOutcome> {
   // Dynamically import heavy modules (zod, @hpke/core, client) ONLY when actually dispatching.
-  const [{ DestinationStore }, { createDestinationRouter }, { waitForDecision }] = await Promise.all([
+  const [{ DestinationStore }, { createDestinationRouter }, { waitForDecision }, { setClientSurface }] = await Promise.all([
     import('./config.js'),
     import('./routing.js'),
     import('./approval.js'),
+    import('./client-http.js'),
   ]);
+  setClientSurface('Hook');
   const store = new DestinationStore(params.root);
   const router = await createDestinationRouter({ to: params.destination, sender: params.sender }, store, true);
   try {

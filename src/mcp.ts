@@ -701,6 +701,8 @@ export async function createMcpServer(options: RoutingOptions = {}, store = new 
 }
 
 export async function runMcpServer(options: RoutingOptions = {}): Promise<void> {
+  const { setClientSurface } = await import('./client-http.js');
+  setClientSurface('MCP');
   const server = await createMcpServer(options);
   const transport = new StdioServerTransport();
   await server.connect(transport);
