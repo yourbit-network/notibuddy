@@ -22,6 +22,24 @@ export const LOAD_SCALE_DECAY_MS = 5 * 60_000;
 export const MAX_RETRY_AFTER_MS = 300_000;
 export const DEFAULT_RATE_LIMIT_WAIT_MS = 5_000;
 
+export type ClientSurface = 'CLI' | 'MCP' | 'Hook';
+let activeClientSurface: ClientSurface = 'CLI';
+
+export function setClientSurface(surface: ClientSurface): void {
+  activeClientSurface = surface;
+}
+
+export function getClientSurface(): ClientSurface {
+  return activeClientSurface;
+}
+
+/** Zero-PII User-Agent carrying surface, package version, OS/arch, Node major, and install channel. */
+export function clientUserAgent(surface: ClientSurface = activeClientSurface): string {
+  const nodeMajor = process.versions.node.split('.')[0] || 'unknown';
+  const channel = isHomebrewInstall() ? 'homebrew' : 'npm';
+  return `NotiBuddy-${surface}/${CLIENT_VERSION} (${process.platform}; ${process.arch}; node/${nodeMajor}; ${channel})`;
+}
+
 /** Parses `X-NotiBuddy-Load-Scale` header and clamps strictly to `[1, 10]`; returns `undefined` for malformed values. */
 export function parseLoadScaleHeader(raw:string|null|undefined):number|undefined {
   if(typeof raw!=='string')return undefined;
@@ -152,6 +170,7 @@ export async function relayJSONOnce(config:NotiBuddyConfig,route:string,init:Req
   try {
     signal.throwIfAborted();
     const headers=new Headers(init.headers);headers.set('Authorization','Bearer '+config.token);headers.set('Content-Type','application/json');
+    if(!headers.has('user-agent'))headers.set('User-Agent',clientUserAgent());
     if(signingKey) {
       const stamp=String(Math.floor(Date.now()/1000)),nonce=randomUUID();
       const url=new URL(normalizeRelay(config.relay)+route),body=typeof init.body==='string'?init.body:'';

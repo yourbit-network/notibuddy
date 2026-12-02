@@ -403,7 +403,7 @@ describe('[INV-06.2] Independent node:crypto verification of Protocol v2 group r
     });
 
     assert.equal(groupReq.deliveries.length, 2);
-    const sortedRecipientIds = [...groupReq.deliveries.map((d) => d.deviceId)].sort().join(',');
+    const sortedRecipientIds = groupReq.deliveries.map((d) => d.deviceId).sort().join(',');
     assert.equal(
       groupReq.deliveries.map((d) => d.deviceId).join(','),
       sortedRecipientIds,
@@ -1223,7 +1223,7 @@ describe('[INV-06.6] Cross-platform test vector verification (test-vectors/*.jso
     const req = vec.request;
     assert.equal(independentSenderKeyId(vec.senderSigningPublicKey), req.senderKeyId);
 
-    const sortedIds = [...req.deliveries.map((d: any) => d.deviceId)].sort().join(',');
+    const sortedIds = req.deliveries.map((d: any) => d.deviceId).sort().join(',');
     for (let i = 0; i < req.deliveries.length; i += 1) {
       const delivery = req.deliveries[i];
       const expected = vec.deliveryVectors[i];
