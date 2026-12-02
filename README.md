@@ -346,6 +346,7 @@ Read the normative specification in [PROTOCOL.md](https://github.com/yourbit-net
   <a href="https://glama.ai/mcp/servers/yourbit-network/notibuddy"><img src="https://glama.ai/mcp/servers/yourbit-network/notibuddy/badges/score.svg" alt="NotiBuddy MCP server score on Glama" /></a>
   <a href="https://mcpservers.org/servers/yourbit-network/notibuddy"><img src="https://mcpservers.org/badge.svg" alt="Listed on mcpservers.org" /></a>
   <a href="https://github.com/hashgraph-online/awesome-codex-plugins#development--workflow"><img src="https://img.shields.io/badge/Listed_in-Awesome_Codex_Plugins-0EA5E9" alt="Listed in Awesome Codex Plugins" /></a>
+  <a href="https://serverdex.io/server/io-github-yourbit-network-notibuddy?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" alt="NotiBuddy — listed on Serverdex" width="123" height="40" loading="lazy"></a>
 </p>
 
 ## Development and contributing
