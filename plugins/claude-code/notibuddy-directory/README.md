@@ -6,8 +6,8 @@ Unlike built-in notifications that only ping you to return to a chat thread, Not
 
 ## Quick Start
 
-1. Install the **NotiBuddy** companion app on iPhone or iPad ([App Store](https://apps.apple.com/app/id6823749991)).
-2. Connect the bundled **NotiBuddy** remote MCP server (`https://mcp.notibuddy.app/mcp`) via the plugin's **Connectors** tab and complete OAuth pairing using a setup code (`nbpair1...`) from **NotiBuddy → Connect → Add a connection → Create setup code → Share Setup**.
+1. Install the **NotiBuddy** companion app on iPhone or iPad ([App Store](https://notibuddy.app/go/app-store/mcp-claude-dir?c=claude)).
+2. Add NotiBuddy from the [Claude Directory](https://claude.ai/directory/notibuddy) (or connect the bundled **NotiBuddy** remote MCP server `https://mcp.notibuddy.app/mcp`) and enter the **8-character pairing code** (such as `K7M9-P4QX`) in **NotiBuddy → Connect → Add a connection (or + Add)** under **Connect an AI agent**, then approve on your device.
 3. Ask Claude to send a deployment gate or custom native screen, track a long-running task with a Live Activity, or inspect files shared from your iPhone.
 
 ## Data & Privacy

@@ -3,7 +3,7 @@ import { pollPause } from './client-http.js';
 import { MAX_REPLY_WAIT_SECONDS, MAX_REQUEST_TIMEOUT_SECONDS } from './request-timeout.js';
 
 export interface ApprovalSpec {
-  /** Exact signed `answer.action` value that constitutes approval (e.g. `"Approve"` or `"approve"` for diffs). */
+  /** Exact canonical action ID (`decoded.action.id` for screens, or signed `answer.action` for options/diffs) that constitutes approval. */
   approveAction: string;
   /** When true, `answer.authenticated === true` is strictly required for approval. */
   requiresAuth: boolean;
@@ -52,7 +52,7 @@ export interface WaitForDecisionOptions {
  */
 export function judge(result: AskResult, spec: ApprovalSpec): DecisionOutcome {
   if (result.status === 'resolved') {
-    const action = result.answer?.action;
+    const action = result.decoded?.action.id ?? result.answer?.action;
     const authenticated = result.answer?.authenticated === true;
     if (action !== spec.approveAction) {
       return {

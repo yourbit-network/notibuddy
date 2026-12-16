@@ -596,6 +596,21 @@ describe('MCP dry_run & draft_id Integrity', () => {
       assert.equal(redirectTo.isError, true);
       assert.match(toolText(redirectTo), /Cannot redirect.*different destination/i);
 
+      // Mutate title or add unpreviewed presentation
+      const overrideTitle = await mcp.client.callTool({
+        name: 'notibuddy_notify',
+        arguments: { draft_id: draftId, to: 'phone-a', title: 'Changed After Preview', wait_seconds: 0 },
+      });
+      assert.equal(overrideTitle.isError, true);
+      assert.match(toolText(overrideTitle), /Cannot override title/i);
+
+      const overridePresentation = await mcp.client.callTool({
+        name: 'notibuddy_notify',
+        arguments: { draft_id: draftId, to: 'phone-a', presentation: { summary: 'Changed summary' }, wait_seconds: 0 },
+      });
+      assert.equal(overridePresentation.isError, true);
+      assert.match(toolText(overridePresentation), /Cannot override presentation/i);
+
       assert.equal(relayA.transcript.length, 0, 'Rejected policy downgrades must make 0 HTTP calls');
       assert.equal(relayB.transcript.length, 0, 'Rejected destination redirection must never touch relayB');
 

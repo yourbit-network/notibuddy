@@ -12,7 +12,9 @@
 </p>
 
 <p align="center">
-  <a href="https://apps.apple.com/app/id6823749991"><img src="https://img.shields.io/badge/App_Store-iPhone%2C_iPad_%26_Watch-0D96F6?logo=apple&logoColor=white" alt="Download NotiBuddy on the App Store" /></a>
+  <a href="https://notibuddy.app/go/app-store/mcp-readme"><img src="https://img.shields.io/badge/App_Store-iPhone%2C_iPad_%26_Watch-0D96F6?logo=apple&logoColor=white" alt="Download NotiBuddy on the App Store" /></a>
+  <a href="https://claude.ai/directory/notibuddy"><img src="https://img.shields.io/badge/Claude_Directory-NotiBuddy-D97757" alt="NotiBuddy in the Anthropic Claude Directory" /></a>
+  <a href="https://chatgpt.com/plugins/plugin_asdk_app_6b0886f1ed708191b0b905ff0a525385"><img src="https://img.shields.io/badge/ChatGPT_Plugins-NotiBuddy-10A37F" alt="NotiBuddy in the ChatGPT Plugin Directory" /></a>
   <a href="https://www.npmjs.com/package/notibuddy"><img src="https://img.shields.io/npm/v/notibuddy?color=CB3837&logo=npm&logoColor=white" alt="npm version" /></a>
   <a href="https://github.com/yourbit-network/notibuddy/actions/workflows/security-invariants.yml"><img src="https://github.com/yourbit-network/notibuddy/actions/workflows/security-invariants.yml/badge.svg" alt="Security Invariants" /></a>
   <a href="https://github.com/yourbit-network/notibuddy/blob/main/PROTOCOL.md"><img src="https://img.shields.io/badge/Protocol-v1-10B981" alt="Protocol v1" /></a>
@@ -23,6 +25,8 @@
 <p align="center">
   <a href="https://notibuddy.app">Website</a> ·
   <a href="https://notibuddy.app/setup">Setup &amp; QR</a> ·
+  <a href="https://claude.ai/directory/notibuddy">Claude Directory</a> ·
+  <a href="https://chatgpt.com/plugins/plugin_asdk_app_6b0886f1ed708191b0b905ff0a525385">ChatGPT Plugin</a> ·
   <a href="https://notibuddy.app/claude-code">Claude Code</a> ·
   <a href="https://notibuddy.app/cursor">Cursor</a> ·
   <a href="https://notibuddy.app/codex">Codex</a> ·
@@ -69,11 +73,11 @@ Agent / CLI / CI                      iPhone / iPad / Watch
 
 ### 1. Get the Apple companion app
 
-Install [NotiBuddy on the App Store](https://apps.apple.com/app/id6823749991) for iPhone and iPad (iOS 17+) and Apple Watch (watchOS 10+). On desktop, you can scan the QR code at [notibuddy.app/setup](https://notibuddy.app/setup).
+Install [NotiBuddy on the App Store](https://notibuddy.app/go/app-store/mcp-readme) for iPhone and iPad (iOS 17+) and Apple Watch (watchOS 10+). On desktop, you can scan the QR code at [notibuddy.app/setup](https://notibuddy.app/setup).
 
 ### 2a. Connect with Hosted MCP
 
-Add **`https://mcp.notibuddy.app/mcp`** to your MCP client ([setup-cloud.md](https://notibuddy.app/setup-cloud.md) · [auth.md](https://notibuddy.app/auth.md)). Enter its **8-character pairing code** (such as `K7M9-P4QX`) in **NotiBuddy → Connect → Add a connection (or + Add)** under **Connect an AI agent** and approve on your device. No local CLI installation is required.
+Add NotiBuddy directly from the **[Claude Directory](https://claude.ai/directory/notibuddy)** or the **[ChatGPT & Codex Plugin Directory](https://chatgpt.com/plugins/plugin_asdk_app_6b0886f1ed708191b0b905ff0a525385)**, or add **`https://mcp.notibuddy.app/mcp`** to any MCP client ([setup-cloud.md](https://notibuddy.app/setup-cloud.md) · [auth.md](https://notibuddy.app/auth.md)). Enter its **8-character pairing code** (such as `K7M9-P4QX`) in **NotiBuddy → Connect → Add a connection (or + Add)** under **Connect an AI agent** and approve on your device. No local CLI installation is required.
 
 The Hosted MCP Bridge split-wraps per-connection keys with your AI app's token (zero message content is stored at rest) and processes notifications and replies only in memory during an active in-flight request; the NotiBuddy relay cannot read this content. For keys stored on your computer, use the local setup below.
 
@@ -88,18 +92,18 @@ Install `nb`, `notibuddy`, and `notibuddy-mcp` via Homebrew (recommended if you 
 brew install yourbit-network/tap/notibuddy
 
 # Or global npm install:
-npm install -g notibuddy@0.4.7
+npm install -g notibuddy@0.4.8
 ```
 
-In the remaining examples, `nb` is shorthand for the installed `nb` binary (or `npx -y notibuddy@0.4.7`).
+In the remaining examples, `nb` is shorthand for the installed `nb` binary (or `npx -y notibuddy@0.4.8`).
 
 In the NotiBuddy iOS app, open **Connect → Add a connection (or + Add) → Pair a computer or CLI → Create setup code → Share Setup**. Transfer the private setup bundle to your computer, then run the pairing command in your own Terminal so the secret never enters shell history:
 
 ```bash
 # macOS (after copying the private setup bundle; on Linux/Windows omit "pbpaste |" and paste into stdin):
-pbpaste | npx -y notibuddy@0.4.7 pair --to personal
+pbpaste | npx -y notibuddy@0.4.8 pair --to personal
 # Verify relay connectivity and phone approval:
-npx -y notibuddy@0.4.7 doctor --to personal
+npx -y notibuddy@0.4.8 doctor --to personal
 ```
 
 > **Keep setup strings private:** Anyone holding an unused `nbpair1.…` setup code can race to connect first within its 10-minute automatic window. Never paste pairing strings into an AI chat, terminal history, or repository.
@@ -120,11 +124,11 @@ nb gate "Deploy v1.2 to production?" --requires-auth && ./deploy.sh
 
 | Client | Setup | Guide |
 | --- | --- | --- |
+| **Claude (Web, Desktop & iOS)** | Add from the official [Claude Directory](https://claude.ai/directory/notibuddy) (Hosted MCP) or add local `stdio` MCP JSON below | [notibuddy.app/claude-code](https://notibuddy.app/claude-code) |
 | **Claude Code** | `/plugin install notibuddy --marketplace yourbit-network/notibuddy`<br />Optional `PermissionRequest` hook: `/plugin install notibuddy-hooks --marketplace yourbit-network/notibuddy` | [notibuddy.app/claude-code](https://notibuddy.app/claude-code) |
-| **Codex CLI** | `codex plugin marketplace add yourbit-network/notibuddy` then `codex plugin add notibuddy@notibuddy` | [notibuddy.app/codex](https://notibuddy.app/codex) |
+| **ChatGPT & Codex** | Add from the official [ChatGPT & Codex Directory](https://chatgpt.com/plugins/plugin_asdk_app_6b0886f1ed708191b0b905ff0a525385) (Hosted MCP), or in Codex CLI: `codex plugin marketplace add yourbit-network/notibuddy` then `codex plugin add notibuddy@notibuddy` | [notibuddy.app/codex](https://notibuddy.app/codex) |
 | **Cursor** | Load plugin directory [`plugins/cursor/notibuddy`](https://github.com/yourbit-network/notibuddy/tree/main/plugins/cursor/notibuddy) or add stdio MCP JSON below | [notibuddy.app/cursor](https://notibuddy.app/cursor) |
 | **Antigravity** | Load plugin directory [`plugins/antigravity/notibuddy`](https://github.com/yourbit-network/notibuddy/tree/main/plugins/antigravity/notibuddy) or add stdio MCP JSON below | [notibuddy.app/antigravity](https://notibuddy.app/antigravity) |
-| **Claude Desktop & other MCP hosts** | Add the local `stdio` MCP server config below | [notibuddy.app/setup](https://notibuddy.app/setup) |
 | **GitHub Actions & scripts** | Use `nb gate --requires-auth` with fail-closed exit codes | [github-actions](https://notibuddy.app/github-actions) · [scripts](https://notibuddy.app/scripts) |
 
 ### Manual local `stdio` MCP configuration
@@ -136,7 +140,7 @@ Using `--client <id>` starts cleanly before pairing, routes automatically when o
   "mcpServers": {
     "notibuddy": {
       "command": "npx",
-      "args": ["-y", "notibuddy@0.4.7", "mcp", "--client", "claude-desktop"]
+      "args": ["-y", "notibuddy@0.4.8", "mcp", "--client", "claude-desktop"]
     }
   }
 }
@@ -152,7 +156,7 @@ Pin an MCP server to one fixed destination (tools cannot choose another phone) o
   "mcpServers": {
     "notibuddy": {
       "command": "npx",
-      "args": ["-y", "notibuddy@0.4.7", "mcp", "--to", "personal", "--sender", "Coding assistant"]
+      "args": ["-y", "notibuddy@0.4.8", "mcp", "--to", "personal", "--sender", "Coding assistant"]
     }
   }
 }
@@ -191,7 +195,7 @@ nb gate "Deploy v2.4.1 to production?" --requires-auth --timeout 600 && ./deploy
 | `3` | Expired or deadline reached without a reply |
 | `130` / `143` | Interrupted (`SIGINT` / `SIGTERM`) |
 
-> **Approval contract:** Continue only after a verified `resolved` response whose `answer.action` matches the expected approving choice (lowercase `approve` for diffs, not the displayed "Apply" button label) and whose `answer.authenticated === true` whenever `requires_auth` was requested. Never treat `pending`, `expired`, timeout, error, or silence as approval. `--requires-auth` / `requires_auth: true` requests device-owner authentication (Face ID, Touch ID, passcode, or unlocked Apple Watch); device signatures prove key possession, not biometric or hardware attestation.
+> **Approval contract:** Continue only after a verified `resolved` response (`status === "resolved"` proves cryptographic P-256 device signature & request binding) whose `decoded.action.id` matches the expected approving action ID on screens (`answer.action` for non-screen `options`, or lowercase `approve` for diffs, not the displayed "Apply" button label) and whose `answer.authenticated === true` whenever `requires_auth` or `requireBio` was requested. When redeeming a `draft_id` from `dry_run: true`, visible content (`title`, `presentation`, `screen`) is frozen and `requires_auth` / `sensitive` cannot be downgraded. Never treat `pending`, `expired`, timeout, error, or silence as approval. `--requires-auth` / `requires_auth: true` requests device-owner authentication (Face ID, Touch ID, passcode, or unlocked Apple Watch); device signatures prove key possession, not biometric or hardware attestation.
 
 ### Claude Code `PermissionRequest` hook (`nb hook`)
 
@@ -342,6 +346,8 @@ Read the normative specification in [PROTOCOL.md](https://github.com/yourbit-net
 ## Directories and registries
 
 <p>
+  <a href="https://claude.ai/directory/notibuddy"><img src="https://img.shields.io/badge/Claude_Directory-NotiBuddy-D97757?logo=anthropic&logoColor=white" alt="NotiBuddy in the Claude Directory" /></a>
+  <a href="https://chatgpt.com/plugins/plugin_asdk_app_6b0886f1ed708191b0b905ff0a525385"><img src="https://img.shields.io/badge/ChatGPT_%26_Codex-NotiBuddy-10A37F" alt="NotiBuddy in the ChatGPT and Codex Plugin Directory" /></a>
   <a href="https://registry.modelcontextprotocol.io/v0/servers?search=notibuddy"><img src="https://img.shields.io/badge/MCP_Registry-notibuddy-111827" alt="Official MCP Registry: io.github.yourbit-network/notibuddy" /></a>
   <a href="https://glama.ai/mcp/servers/yourbit-network/notibuddy"><img src="https://glama.ai/mcp/servers/yourbit-network/notibuddy/badges/score.svg" alt="NotiBuddy MCP server score on Glama" /></a>
   <a href="https://mcpservers.org/servers/yourbit-network/notibuddy"><img src="https://mcpservers.org/badge.svg" alt="Listed on mcpservers.org" /></a>

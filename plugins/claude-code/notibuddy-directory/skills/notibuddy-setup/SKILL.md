@@ -9,7 +9,7 @@ Help the user connect NotiBuddy to Claude safely through the bundled hosted MCP 
 
 ## Privacy Rules
 
-- **Never ask the user to paste an `nbpair1...` setup code into chat.** The setup code belongs only on the NotiBuddy OAuth authorization screen (`https://mcp.notibuddy.app/oauth/authorize`).
+- **Only approve pairing codes that the user initiated themselves.** Never print active 8-character pairing codes or OAuth links in public or shared logs.
 - Keep any personal notification or approval content concise and mark lock-screen-sensitive prompts with `sensitive: true`.
 
 ## Step-by-Step Verification
@@ -17,9 +17,9 @@ Help the user connect NotiBuddy to Claude safely through the bundled hosted MCP 
 1. **Check current pairing status:** Call `notibuddy_list_destinations`. If a paired device is returned, skip to step 3.
 2. **If no destination is paired yet:**
    Guide the user through pairing via the bundled NotiBuddy connector:
-   - Install the **NotiBuddy** app on iPhone or iPad ([App Store](https://apps.apple.com/app/id6823749991)) and allow notifications when prompted.
-   - In NotiBuddy on iPhone/iPad, open **Connect → Add a connection → Create setup code → Share Setup** to copy an `nbpair1...` setup code (keep NotiBuddy open while completing OAuth).
-   - Connect the bundled **NotiBuddy** MCP server from the plugin's **Connectors** tab in Claude and paste the `nbpair1...` code on `https://mcp.notibuddy.app/oauth/authorize`.
+   - Install the **NotiBuddy** app on iPhone or iPad ([App Store](https://notibuddy.app/go/app-store/mcp-claude-dir?c=claude)) and allow notifications when prompted.
+   - Connect NotiBuddy from the [Claude Directory](https://claude.ai/directory/notibuddy) (or the plugin's **Connectors** tab in Claude) to open `https://mcp.notibuddy.app/oauth/authorize`, which shows an **8-character pairing code** (such as `K7M9-P4QX`).
+   - In NotiBuddy on iPhone/iPad, open **Connect → Add a connection** (or **+ Add**), enter the 8-character pairing code under **Connect an AI agent**, approve on the device, and return to the browser tab to complete sign-in.
 3. **Confirm two-way delivery:**
    Call `notibuddy_notify` with `{ "title": "NotiBuddy connected", "message": "Tap OK to confirm two-way replies.", "options": ["OK"] }`. Confirm setup only after receiving a verified `status: "resolved"` reply.
 4. **Troubleshooting:**

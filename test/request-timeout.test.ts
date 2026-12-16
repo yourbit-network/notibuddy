@@ -144,6 +144,8 @@ test('MCP exposes independent timeout/wait bounds and forwards the selected requ
     assert.deepEqual(schema.properties?.timeout_seconds, NOTIFY_TOOL_SCHEMA.inputSchema.properties.timeout_seconds);
     assert.equal(NOTIFY_TOOL_SCHEMA.inputSchema.properties.timeout_seconds.maximum, 10800);
     assert.equal(NOTIFY_TOOL_SCHEMA.inputSchema.properties.wait_seconds.maximum, 55);
+    assert.match(NOTIFY_TOOL_SCHEMA.inputSchema.properties.wait_seconds.description, /default 25.*max 55/i);
+    assert.match(NOTIFY_TOOL_SCHEMA.description, /<=55s/);
     for (const timeout_seconds of [undefined, 1800, 10800]) {
       const result = await client.callTool({ name: 'notibuddy_notify', arguments: { title: 'MCP request', options: ['Approve', 'Reject'], wait_seconds: 0,
         ...(timeout_seconds === undefined ? {} : { timeout_seconds }) } });
