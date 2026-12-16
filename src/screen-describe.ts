@@ -1393,7 +1393,7 @@ export function renderScreenCatalogMarkdown(): string {
     '- Prefer flat semantic names inside `screen.slots` (or use `notibuddy://screens/builder` to compose bespoke `screen.template` multi-card block layouts).',
     '- Pass `dry_run: true` to validate any screen payload and render an iPhone-width text preview without pushing to the iPhone.',
     '- Do **not** pass `message`, `options`, `fields`, `input_placeholder`, `diff`, or `resume_id` alongside `screen`.',
-    '- On resolution, inspect `status === "resolved"`, `answer.action` (and `decoded.action` for the human-readable button label/role), `answer.authenticated === true` when Face ID was required, and `decoded.checklists` / `decoded.fields`.',
+    '- On resolution, inspect `status === "resolved"` (cryptographic P-256 signature & screen settlement verified), `decoded.action.id` (matching the approving action ID, never `"dismiss"` or a decline action), `answer.authenticated === true` independently whenever device-owner auth (`requires_auth: true` or `requireBio: true`) was required, and `decoded.checklists` / `decoded.fields`.',
     '',
     '---',
     '',
@@ -1436,7 +1436,7 @@ Pass \`dry_run: true\` first to run full validation and get a phone-width text \
   - \`"auto"\`: automatically snaps minor capacity mismatches to standard tiers and unwraps nested cards / redundant vstack wrappers, returning \`repaired: true\` + \`suggestedTemplate\` + \`changes\`.
   - \`"strict"\`: rejects auto-repair with \`errorCode: "REPAIR_SUGGESTED"\`, returning \`suggestedTemplate\` + \`changes\` so you can inspect before sending.
 - \`date\` form field (\`fieldType: "date"\`): starts unset until the user chooses a date (no custom min/max range); \`required: true\` keeps actions disabled until picked. Untouched date fields decode as \`value: null, touched: false\` (\`""\` in raw wire \`answer.form\`); picked dates return ISO-8601 UTC strings (\`YYYY-MM-DDTHH:MM:SSZ\`, or \`YYYY-MM-DD\` if \`maxGraphemes < 20\`) with \`touched: true\`.
-- \`draft_id\`: When \`dry_run: true\` returns \`valid: true\`, it includes \`draft_id\` (in RAM for 10 min). Call \`notibuddy_notify({ "draft_id": "drf_..." })\` (optionally overriding \`wait_seconds\`, \`requires_auth\`, \`sensitive\`, or \`title\`) to send the exact checked screen without re-sending the payload.
+- \`draft_id\`: When \`dry_run: true\` returns \`valid: true\`, it includes a single-use \`draft_id\` (in RAM for 10 min). Call \`notibuddy_notify({ "draft_id": "drf_..." })\` (optionally overriding \`wait_seconds\` or \`timeout_seconds\`, or upgrading \`requires_auth\` / \`sensitive\` to \`true\`; \`title\`, \`presentation\`, and \`screen\` remain frozen to the previewed draft) to send the exact checked screen without re-sending the payload.
 
 ## Supported Blocks (12 Kinds)
 

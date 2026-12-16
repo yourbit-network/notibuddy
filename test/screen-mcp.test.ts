@@ -1135,10 +1135,42 @@ async function main(): Promise<void> {
       });
       assert.notEqual(dryKpiRes.isError, true);
       const dryKpiOut = JSON.parse((dryKpiRes.content as any)[0].text);
+      assert.deepEqual((dryKpiRes as any).structuredContent, dryKpiOut);
       assert.equal(dryKpiOut.status, 'dry_run');
       assert.equal(dryKpiOut.valid, true);
       assert.equal(dryKpiOut.layout, undefined);
       assert.match(dryKpiOut.draft_id, /^drf_[0-9a-f]{16}$/);
+
+      // structuredContent is also returned for notibuddy_list_destinations, one-way notibuddy_notify, notibuddy_activity, and notibuddy_files
+      const destListRes = await mcp.callTool({ name: 'notibuddy_list_destinations', arguments: {} });
+      assert.deepEqual((destListRes as any).structuredContent, {
+        destinations: JSON.parse((destListRes.content as any)[0].text),
+      });
+      const oneWayRes = await mcp.callTool({ name: 'notibuddy_notify', arguments: { title: 'One-way ping', message: 'ok' } });
+      assert.notEqual(oneWayRes.isError, true);
+      assert.deepEqual((oneWayRes as any).structuredContent, JSON.parse((oneWayRes.content as any)[0].text));
+      const actPollRes = await mcp.callTool({ name: 'notibuddy_activity', arguments: { id: 'act-struct-1', action: 'end' } });
+      if (!actPollRes.isError) {
+        assert.deepEqual((actPollRes as any).structuredContent, JSON.parse((actPollRes.content as any)[0].text));
+      }
+      const filesListRes = await mcp.callTool({ name: 'notibuddy_files', arguments: { action: 'list' } });
+      if (!filesListRes.isError) {
+        assert.deepEqual((filesListRes as any).structuredContent, JSON.parse((filesListRes.content as any)[0].text));
+      }
+
+      // Title or presentation override on draft_id fails closed and preserves draft
+      const titleMutRes = await mcp.callTool({
+        name: 'notibuddy_notify',
+        arguments: { title: 'Mutated Title', draft_id: dryKpiOut.draft_id, wait_seconds: 0 },
+      });
+      assert.equal(titleMutRes.isError, true);
+      assert.match((titleMutRes.content as any)[0].text, /Cannot override title/i);
+      const presMutRes = await mcp.callTool({
+        name: 'notibuddy_notify',
+        arguments: { presentation: { shortTitle: 'Spoof' }, draft_id: dryKpiOut.draft_id, wait_seconds: 0 },
+      });
+      assert.equal(presMutRes.isError, true);
+      assert.match((presMutRes.content as any)[0].text, /Cannot override presentation/i);
 
       // Nested draft_id + templateId alone hoists & sends cleanly
       const hoistedRes = await mcp.callTool({

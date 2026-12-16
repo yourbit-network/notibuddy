@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.8 — 2026-12-16
+
+- **Structured Tool Results (`structuredContent`) on Local MCP:** Return `structuredContent` alongside `content` text JSON across all four local `notibuddy_*` MCP tools (`{ destinations }` on `notibuddy_list_destinations`, and the exact response object on `notibuddy_notify`, `notibuddy_files`, and `notibuddy_activity`), preserving `structuredContent` when a once-per-session update notice block is appended and matching Hosted MCP parity.
+- **Frozen Visible Content on `draft_id` Redemption (Dafny-Verified):** Freeze `title` and `presentation` alongside `screen` when redeeming a `dry_run: true` `draft_id` (preserving unconsumed drafts when a caller attempts to mutate visible metadata or downgrade `requires_auth` / `sensitive`), backed by extended Dafny 4.11 `formal/draft_policy.dfy` proofs and `[INV-08.4d]` conformance tests.
+- **Canonical `decoded.action.id` Screen Settlement & `wait_seconds` Clarity:** Update `judge()` (`src/approval.ts`), MCP server instructions, screen builder/catalog resources, `README.md`, and generated plugin skills (`Claude Directory` + `ChatGPT Plugin Directory` live listings) to check `decoded.action.id` on screens, distinguish cryptographic reply verification (`status === "resolved"`) from device-owner authentication (`answer.authenticated === true`), and clarify local `wait_seconds` (`default 25, max 55`).
+
 ## 0.4.7 — 2026-12-01
 
 - **Zero-PII Client Surface `User-Agent` Headers:** Tag outbound relay, WebSocket stream, screen, file, hook, and update-check requests with a structured zero-PII `User-Agent` (`NotiBuddy-CLI|MCP|Hook/<version> (<platform>; <arch>; node/<major>; npm|homebrew)`) for release compatibility diagnostics without transmitting user or device identifiers.

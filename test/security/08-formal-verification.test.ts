@@ -2109,6 +2109,16 @@ describe('[INV-08.4] Independent Blind Model-to-TypeScript Conformance Suite', (
               match: /Cannot downgrade sensitive/i,
             },
             {
+              label: 'override title',
+              args: { draft_id: strictDraftId, title: 'Bait-and-Switch Title', wait_seconds: 0 },
+              match: /Cannot override title/i,
+            },
+            {
+              label: 'add unpreviewed presentation',
+              args: { draft_id: strictDraftId, presentation: { shortTitle: 'Spoofed' }, wait_seconds: 0 },
+              match: /Cannot override presentation/i,
+            },
+            {
               label: 'modified screen',
               args: {
                 draft_id: strictDraftId,
@@ -2153,6 +2163,27 @@ describe('[INV-08.4] Independent Blind Model-to-TypeScript Conformance Suite', (
           );
           assert.equal(replayRedeem.isError, true, 'Replaying consumed draft_id must fail');
           assert.match(replayRedeem.text, /not found or has expired/i);
+
+          // judge() resolves decoded.action.id over raw wire answer.action ("a0")
+          const semanticScreenReply: AskResult = {
+            status: 'resolved',
+            requestId: 'req_semantic_judge_1',
+            answer: { action: 'a0', authenticated: true, timestamp: '2026-12-16T00:00:00Z' },
+            decoded: { action: { id: 'promote', label: 'Promote', role: 'primary' } },
+          };
+          assert.deepEqual(judge(semanticScreenReply, { approveAction: 'promote', requiresAuth: true }), {
+            outcome: 'approved',
+            requestId: 'req_semantic_judge_1',
+            action: 'promote',
+            authenticated: true,
+          });
+          assert.deepEqual(judge(semanticScreenReply, { approveAction: 'a0', requiresAuth: true }), {
+            outcome: 'rejected',
+            requestId: 'req_semantic_judge_1',
+            reason: 'declined',
+            action: 'promote',
+            authenticated: true,
+          });
 
           // Valid policy upgrades (false -> true) + canonical key-order-invariant screen equivalence
           const upgradeDry = parseMcpToolOutput(

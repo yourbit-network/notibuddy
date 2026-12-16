@@ -58,7 +58,7 @@ Define **1–3 `actions`** per screen (`"dismiss"` is a reserved action `id` for
 ### Optional Dry-Run Preview & Draft Reuse
 
 - Pass `dry_run: true` to validate a complex custom layout before sending, inspect a ~38-char phone-width text `preview`, and get a top-level single-use `draft_id` (`drf_...`).
-- Send the validated draft with top-level `{ "draft_id": "drf_..." }` alone (without `screen`).
+- Send the validated draft with top-level `{ "draft_id": "drf_..." }` (without `screen`). Visible content (`title`, `presentation`, `screen`) is frozen on `draft_id` redemption and `requires_auth` / `sensitive` cannot be downgraded; omit `draft_id` if any visible content changes.
 
 ---
 
@@ -82,7 +82,7 @@ Pass flat named `screen.slots` for any built-in slug. Look up exact slot names a
 ### Verifying Settled Screen Replies
 
 Only act after verifying:
-1. `status === "resolved"`
-2. `answer.action` matches your approving action ID (either semantic inline `id` like `"promote"` or `"a0"`/`"a1"` ordinal—never `"dismiss"` or a decline/cancel button)
-3. `answer.authenticated === true` when `requireBio: true` or `requires_auth: true` was set
-4. Any submitted `answer.form` / `answer.checklists` fields match your preconditions.
+1. `status === "resolved"` (cryptographic P-256 device signature & request/settlement verification already passed)
+2. `decoded.action.id` matches your approving action ID (either semantic inline `id` like `"promote"` or built-in preset `"a0"`/`"a1"`—never compare raw wire `answer.action` on custom semantic-ID screens and never `"dismiss"` or a decline/cancel button)
+3. `answer.authenticated === true` independently whenever `requireBio: true` or `requires_auth: true` was set
+4. Any submitted `decoded.fields` / `decoded.checklists` values match your preconditions.

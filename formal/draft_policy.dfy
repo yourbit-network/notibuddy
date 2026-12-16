@@ -56,6 +56,8 @@ module DraftPolicy {
     sensitive: bool,
     boundTo: nat,
     screenHash: nat,
+    titleHash: nat,
+    presentationHash: Option<nat>,
     expiresAt: nat
   )
 
@@ -65,14 +67,18 @@ module DraftPolicy {
     reqRequiresAuth: Option<bool>,
     reqSensitive: Option<bool>,
     reqTo: Option<nat>,
-    screenHashOverride: Option<nat>
+    screenHashOverride: Option<nat>,
+    titleHashOverride: Option<nat>,
+    presentationHashOverride: Option<nat>
   )
 
   datatype ResolvedCall = ResolvedCall(
     requiresAuth: bool,
     sensitive: bool,
     targetTo: nat,
-    screenHash: nat
+    screenHash: nat,
+    titleHash: nat,
+    presentationHash: Option<nat>
   )
 
   datatype DraftEvent =
@@ -164,7 +170,9 @@ module DraftPolicy {
     !(d.requiresAuth && req.reqRequiresAuth == Some(false)) &&
     !(d.sensitive && req.reqSensitive == Some(false)) &&
     !(req.reqTo.Some? && req.reqTo.val != d.boundTo) &&
-    !(req.screenHashOverride.Some? && req.screenHashOverride != Some(d.screenHash))
+    !(req.screenHashOverride.Some? && req.screenHashOverride != Some(d.screenHash)) &&
+    !(req.titleHashOverride.Some? && req.titleHashOverride != Some(d.titleHash)) &&
+    !(req.presentationHashOverride.Some? && req.presentationHashOverride != d.presentationHash)
   }
 
   function MergeCall(d: Draft, req: RedeemReq): ResolvedCall {
@@ -180,7 +188,7 @@ module DraftPolicy {
       case Some(v) => v
       case None => d.boundTo
     };
-    ResolvedCall(effAuth, effSensitive, effTo, d.screenHash)
+    ResolvedCall(effAuth, effSensitive, effTo, d.screenHash, d.titleHash, d.presentationHash)
   }
 
   function RedeemDraft(st: DraftStoreState, req: RedeemReq): DraftStoreState {
@@ -644,6 +652,50 @@ module DraftPolicy {
     }
   }
 
+  lemma ModifiedVisibleMetadataNeverRedeemsAndPreservesDraft(st: DraftStoreState, req: RedeemReq)
+    requires var pruned := PruneExpired(st.entries, req.now);
+             FindById(pruned, req.id).Some? &&
+             ((req.titleHashOverride.Some? &&
+               req.titleHashOverride != Some(FindById(pruned, req.id).val.titleHash)) ||
+              (req.presentationHashOverride.Some? &&
+               req.presentationHashOverride != FindById(pruned, req.id).val.presentationHash))
+    ensures var next := RedeemDraft(st, req);
+            next.lastResolved == None &&
+            FindById(next.entries, req.id) == FindById(PruneExpired(st.entries, req.now), req.id) &&
+            next.redeemed == st.redeemed
+  {
+    var pruned := PruneExpired(st.entries, req.now);
+    var found := FindById(pruned, req.id).val;
+    assert !CanRedeem(found, req);
+    var next := RedeemDraft(st, req);
+    assert next.lastResolved == None;
+    assert next.entries == pruned;
+    assert next.redeemed == st.redeemed;
+  }
+
+  lemma RedemptionPreservesVisibleContent(st: DraftStoreState, req: RedeemReq)
+    ensures var next := RedeemDraft(st, req);
+            (next.lastResolved.Some? && next.lastRedeemedSource.Some?) ==>
+              (next.lastResolved.val.screenHash == next.lastRedeemedSource.val.screenHash &&
+               next.lastResolved.val.titleHash == next.lastRedeemedSource.val.titleHash &&
+               next.lastResolved.val.presentationHash == next.lastRedeemedSource.val.presentationHash)
+  {
+    var pruned := PruneExpired(st.entries, req.now);
+    match FindById(pruned, req.id) {
+      case None =>
+        assert RedeemDraft(st, req).lastResolved == None;
+      case Some(found) =>
+        if CanRedeem(found, req) {
+          var merged := MergeCall(found, req);
+          assert merged.screenHash == found.screenHash;
+          assert merged.titleHash == found.titleHash;
+          assert merged.presentationHash == found.presentationHash;
+        } else {
+          assert RedeemDraft(st, req).lastResolved == None;
+        }
+    }
+  }
+
   lemma PolicyUpgradeSucceeds(st: DraftStoreState, pos: nat, req: RedeemReq)
     requires UniqueIds(st.entries)
     requires 0 <= pos < |st.entries|
@@ -653,7 +705,9 @@ module DraftPolicy {
              (req.reqRequiresAuth == None || req.reqRequiresAuth == Some(true) || !d.requiresAuth) &&
              (req.reqSensitive == None || req.reqSensitive == Some(true) || !d.sensitive) &&
              (req.reqTo == None || req.reqTo == Some(d.boundTo)) &&
-             (req.screenHashOverride == None || req.screenHashOverride == Some(d.screenHash))
+             (req.screenHashOverride == None || req.screenHashOverride == Some(d.screenHash)) &&
+             (req.titleHashOverride == None || req.titleHashOverride == Some(d.titleHash)) &&
+             (req.presentationHashOverride == None || req.presentationHashOverride == d.presentationHash)
     ensures var d := st.entries[pos];
             var next := RedeemDraft(st, req);
             next.lastResolved.Some? &&
@@ -662,6 +716,8 @@ module DraftPolicy {
             !ContainsId(next.entries, d.id) &&
             next.lastResolved.val.targetTo == d.boundTo &&
             next.lastResolved.val.screenHash == d.screenHash &&
+            next.lastResolved.val.titleHash == d.titleHash &&
+            next.lastResolved.val.presentationHash == d.presentationHash &&
             ((!d.requiresAuth && req.reqRequiresAuth == Some(true)) ==> next.lastResolved.val.requiresAuth) &&
             ((!d.sensitive && req.reqSensitive == Some(true)) ==> next.lastResolved.val.sensitive) &&
             ((d.requiresAuth && req.reqRequiresAuth == None) ==> next.lastResolved.val.requiresAuth) &&
